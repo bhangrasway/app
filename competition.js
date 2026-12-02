@@ -77,6 +77,9 @@ let compEntries = [];
 let compBusy = false;
 let compPins = null;
 let compCoupons = null;   // null = competition_coupons.sql not run yet
+let compWalkins = [];     // unknown guests written at the door
+let compFamilies = [];    // one QR code per student (competition_guests_songs.sql)
+let compTracks = null;    // song details (competition_guests_songs.sql); null = not run yet
 
 function compStudent(id) { return (typeof students !== 'undefined' ? students : []).find((s) => s.id === id); }
 function compLocationName(id) {
@@ -112,6 +115,12 @@ async function loadCompetitionAdmin() {
     compPins = p.error ? null : (p.data || []);   // null = competition_live.sql not run yet
     const cp = await supabaseClient.from('comp_coupons').select('*').eq('event_id', compEvent.id).order('id');
     compCoupons = cp.error ? null : (cp.data || []);
+    const wk = await supabaseClient.from('comp_walkins').select('*').eq('event_id', compEvent.id).order('id');
+    compWalkins = wk.error ? [] : (wk.data || []);
+    const fm = await supabaseClient.from('comp_families').select('*').eq('event_id', compEvent.id);
+    compFamilies = fm.error ? [] : (fm.data || []);
+    const tk = await supabaseClient.from('comp_song_tracks').select('*').eq('event_id', compEvent.id).order('position').order('id');
+    compTracks = tk.error ? null : (tk.data || []);
     renderCompetitionAdmin();
 }
 
@@ -250,11 +259,13 @@ function renderCompetitionAdmin() {
             ${compTeams.length ? stat('Group songs', `${compTeams.filter((x) => x.group_song_path).length}/${compTeams.length}`) : ''}
         </div>
         <div style="font-size:0.85em; color:var(--ink-soft); margin-bottom:12px;">
+            ${compTimeHtml()}
             🏆 Trophies: <b>${tr.people}</b> people take part, so at least ${tr.people} trophies. Sizes: <b>largest</b> for 1st place, <b>medium</b> for 2nd, <b>small</b> for 3rd (every member of a podium team gets his own), and one <b>participant</b> trophy for every solo/group dancer who won nothing. <b>Extra activity</b>: everybody who does it has an extra trophy of their own, on top (also if they dance solo or group). Your teams (people per team): B <b>${tr.teamsInfo.B.join(', ') || '-'}</b> · A <b>${tr.teamsInfo.A.join(', ') || '-'}</b>; the trophy numbers are a guess from these. The exact numbers appear in the Control → Certificates tab after the results. 🎁 Volunteers (${compVolunteers().length} so far), judges and sponsors also get a thank-you gift.
         </div>
         ${compShoppingHtml(tr)}
         ${compBudgetHtml(tr)}
         ${compCouponsHtml()}
+        ${compSongDetailsHtml()}
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px;">
             <input type="text" id="compAddSearch" placeholder="Add a student by name…" oninput="compRenderAddList()" style="padding:7px 9px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.88em; min-width:200px;">
             <select id="compAddSelect" style="padding:7px 9px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.88em; min-width:220px;"></select>
@@ -513,9 +524,10 @@ function compSongCell(kind, id, path, secs) {
     return `${play} <label style="cursor:pointer; color:var(--accent); font-weight:600; margin-left:6px;">${has ? 'change' : 'upload'}<input type="file" accept="audio/*" style="display:none;" onchange="compAdminUploadSong('${kind}', ${id}, this)"></label>`;
 }
 // Same rule as the member upload (and _comp_song_range in competition_rules2.sql),
-// the same for every category: solo 2:30 to 3:30, group 4:00 to 5:00.
+// the same for every category: solo 3:00 to 4:00, group 4:00 to 5:00, with a 15 second buffer at the start and the end of
+// each range (coach, 2026-12-02): solo 2:45 to 4:15, group 3:45 to 5:15.
 function compSongRange(category, kind) {
-    return kind === 'solo' ? [150, 210] : [240, 300];
+    return kind === 'solo' ? [165, 255] : [225, 315];
 }
 function compAudioSecondsAdmin(file) {
     return new Promise((resolve) => {
@@ -693,11 +705,16 @@ function compCouponsHtml() {
     const rows = Object.entries(byStudent).map(([sid, list]) => {
         const name = (compStudent(Number(sid)) || {}).name || '#' + sid;
         return `<tr><td style="padding:5px 8px; font-weight:600; vertical-align:top;">${escapeHtml(name)} <span style="color:var(--ink-faint); font-weight:400;">(${list.length})</span></td>
-            <td style="padding:5px 8px;">${list.map((c) => `<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:2px 8px; border-radius:999px; background:${c.used_at ? '#eef7ee' : '#eef0f6'}; font-size:0.85em;">${escapeHtml(c.guest_name)} <b style="letter-spacing:1px;">${escapeHtml(c.code)}</b>${c.used_at ? ' ✓' : ` <span style="cursor:pointer; color:var(--danger);" title="Delete this coupon" onclick="compDeleteCoupon(${c.id})">×</span>`}</span>`).join('')}</td></tr>`;
+            <td style="padding:5px 8px;">${list.map((c) => `<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:2px 8px; border-radius:999px; background:${c.used_at ? '#eef7ee' : '#eef0f6'}; font-size:0.85em;">${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())}${c.guest_phone ? ' · ' + escapeHtml(c.guest_phone) : ''} <b style="letter-spacing:1px;">${escapeHtml(c.code)}</b>${c.used_at ? ' ✓' : ` <span style="cursor:pointer; color:var(--danger);" title="Delete this coupon" onclick="compDeleteCoupon(${c.id})">×</span>`}</span>`).join('')}</td></tr>`;
     }).join('');
-    return `<details style="border:1px solid var(--border-soft, #eceef4); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
-        <summary style="cursor:pointer; font-weight:700; font-size:0.9em;">🎟 Guest coupons (free entry): <b>${compCoupons.length}</b> invited, <b>${used}</b> came in</summary>
-        <div style="color:var(--ink-faint); font-size:0.8em; margin:6px 0;">Each student who takes part can invite up to 5 guests from the app. The Door screen checks the code and lets the guest in once.</div>
+    return `<details data-guests style="border:1px solid var(--border-soft, #eceef4); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
+        <summary style="cursor:pointer; font-weight:700; font-size:0.9em;">🎟 Guests (entry is free for everyone): <b>${compCoupons.length}</b> invited, <b>${used}</b> came in, <b>${compCoupons.length - used}</b> still to come</summary>
+        <div style="color:var(--ink-faint); font-size:0.8em; margin:6px 0;">Every student who takes part gets ONE QR code for the whole family and adds the guests (name and surname) in the app. The student sends the QR to the relatives. At the door the staff scans it, sees all the guests and ticks each one when they arrive; the others can be ticked later with the same QR. Nobody pays.</div>
+        <div style="font-size:0.88em; margin:6px 0;">🪑 Guest seats: <b>${compHallPeople()}</b> of <label style="display:inline;"><input type="number" min="1" value="${compCapacity()}" onchange="compSetCapacity(this.value)" style="width:70px; padding:3px 6px;"></label> invited. Dancers and helpers need no seat. No more invitations when it is full.</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <button class="btn btn-outline btn-sm" onclick="compGuestsPrintPdf()" ${compCoupons.length ? '' : 'disabled'}>🖨 Print the guest list (PDF)</button>
+            <button class="btn btn-outline btn-sm" onclick="compGuestsCsv()" ${compCoupons.length || compWalkins.length ? '' : 'disabled'}>Download CSV</button></div>
+        ${compWalkins.length ? `<div style="font-size:0.85em; margin:6px 0;">🚪 <b>${compWalkins.length}</b> unknown guests written at the door: ${compWalkins.map((w) => escapeHtml(w.name + ' ' + w.surname) + ' (for ' + escapeHtml(w.for_name || '') + ')').join(', ')}</div>` : ''}
         <table style="width:100%; border-collapse:collapse; font-size:0.88em;">${rows || '<tr><td style="padding:6px 8px; color:var(--ink-faint);">No coupons yet.</td></tr>'}</table>
     </details>`;
 }
@@ -779,7 +796,7 @@ function compBudgetCalc(tr) {
     ].map((r) => ({ ...r, total: r.qty * r.unit }));
     const customCost = b.costs.reduce((t, x) => t + (Number(x.a) || 0), 0);
     const totalCost = costRows.reduce((t, r) => t + r.total, 0) + customCost;
-    const doorPrice = P('door_price', 5), doorPeople = P('door_people');
+    const doorPrice = P('door_price', 0), doorPeople = P('door_people');   // entry is free for everyone: only if you type a ticket price does the audience bring money
     const incRows = [
         { label: `Entry fees (${payers} paying × ${compMoney(fee)})`, total: payers * fee },
         { label: `Audience at the door (${doorPeople} × ${compMoney(doorPrice)})`, total: doorPeople * doorPrice },
@@ -819,7 +836,7 @@ function compBudgetHtml(tr) {
         <div style="font-weight:800; font-size:0.85em; margin:14px 0 2px;">INCOME</div>
         <table style="width:100%; border-collapse:collapse; font-size:0.88em;"><tbody>${incBody}${lineRows(c.b.inc, 'inc')}</tbody></table>
         <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin:6px 0; font-size:0.85em;">
-            <label>Expected paying audience ${num('door_people', c.doorPeople, 70)}</label>
+            <label>Audience that pays (entry is free: leave 0) ${num('door_people', c.doorPeople, 70)}</label>
             <label>Ticket price (€) ${num('door_price', c.doorPrice, 60)}</label>
             <label>Sponsor money (€) ${num('sponsor_money', Number(c.b.p.sponsor_money) || 0, 80)}</label>
             <button class="btn btn-outline btn-sm" onclick="compBudgetLine('inc', -1, 'add')" ${dis}>+ Add income</button>
@@ -853,4 +870,145 @@ function compBudgetLine(kind, i, field, value) {
     else list[i].l = String(value || '').slice(0, 80);
     b[kind] = list;
     return compBudgetSave(b);
+}
+
+// ---------- CSV download (semicolon, opens in Excel; UTF-8 with BOM) ----------
+function compDownloadCsv(filename, rows) {
+    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = '\ufeff' + rows.map((r) => r.map(q).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+// The guest list in order: guest, who invited them, and the PHONE OF THE PERSON WHO INVITED (taken by itself from the student's record).
+function compGuestRows() {
+    const rows = compCoupons.slice().sort((x, y) => String((compStudent(x.student_id) || {}).name || '').localeCompare(String((compStudent(y.student_id) || {}).name || '')) || x.id - y.id);
+    return rows.map((c) => {
+        const st = compStudent(c.student_id) || {};
+        const fam = compFamilies.find((f) => f.student_id === c.student_id);
+        return { guest: (c.guest_name + ' ' + (c.guest_surname || '')).trim(), by: st.name || '', parent: st.parentName || '', phone: st.phone || '', code: fam ? fam.code : c.code, came: !!c.used_at };
+    });
+}
+function compGuestsCsv() {
+    if ((!compCoupons || !compCoupons.length) && !compWalkins.length) { alert('No guests yet.'); return; }
+    const rows = [['Guest name', 'Guest surname', 'Invited by (student)', 'Phone of who invited', 'Parent name of the student', 'Family QR code', 'Came in']];
+    compCoupons.slice().sort((x, y) => String((compStudent(x.student_id) || {}).name || '').localeCompare(String((compStudent(y.student_id) || {}).name || '')) || x.id - y.id).forEach((c) => {
+        const st = compStudent(c.student_id) || {};
+        const fam = compFamilies.find((f) => f.student_id === c.student_id);
+        rows.push([c.guest_name, c.guest_surname || '', st.name || '', st.phone || '', st.parentName || '', fam ? fam.code : c.code, c.used_at ? 'yes' : 'no']);
+    });
+    compWalkins.forEach((w) => { const st = (w.for_student_id && compStudent(w.for_student_id)) || {}; rows.push([w.name, w.surname, w.for_name + ' (walk-in)', st.phone || '', st.parentName || '', '', 'yes']); });
+    compDownloadCsv('guests.csv', rows);
+}
+// Guest seats: 250 GUESTS at most (performers and helpers need no seat). Saved in comp_events.settings.capacity.
+function compCapacity() { return Number(((compEvent || {}).settings || {}).capacity) || 250; }
+function compParticipantsAndHelpers() { return compActiveEntries().filter((x) => x.do_solo || x.do_group || x.do_activity || x.do_volunteer).length; }
+function compHallPeople() { return compCoupons ? compCoupons.length : 0; }   // only the guests take a seat
+async function compSetCapacity(v) {
+    const n = Math.max(1, Math.floor(Number(v) || 250));
+    const settings = { ...(compEvent.settings || {}), capacity: n };
+    const { error } = await supabaseClient.from('comp_events').update({ settings }).eq('id', compEvent.id);
+    if (error) { alert('Not saved: ' + error.message); return; }
+    compEvent.settings = settings;
+    renderCompetitionAdmin();
+    const d = document.querySelector('#compAdmin details[data-guests]'); if (d) d.open = true;
+}
+
+// PDF 1: the guest list to tick at the door (guest, invited by, phone of who invited, code, a box)
+function compGuestsPrintPdf() {
+    if (!window.jspdf) { alert('The PDF tool did not load. Reload the page and try again.'); return; }
+    const list = compGuestRows();
+    if (!list.length) { alert('No guests yet.'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = 210, H = 297, M = 12, ROW = 7.2;
+    const NAVY = [20, 26, 58], GOLD = [201, 151, 28];
+    let y = 0, page = 0;
+    const head = () => {
+        page++;
+        doc.setFillColor(...NAVY); doc.rect(0, 0, W, 24, 'F'); doc.setFillColor(...GOLD); doc.rect(0, 24, W, 1.6, 'F');
+        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('Guest list · Bhangra Sway · Inter Academy Competition 2027', M, 11);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(255, 210, 150);
+        doc.text('Sunday 31 January 2027 · Teatro, Pontevico · ' + list.length + ' guests · entry is free for everyone', M, 18);
+        y = 32;
+        doc.setFillColor(...NAVY); doc.rect(M, y - 4.6, W - 2 * M, 6.4, 'F');
+        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+        doc.text('#', M + 1.5, y); doc.text('GUEST', M + 10, y); doc.text('INVITED BY', M + 66, y); doc.text('PHONE OF WHO INVITED', M + 112, y); doc.text('FAMILY QR', M + 152, y); doc.text('IN', W - M - 5, y, { align: 'center' });
+        y += 6.4;
+    };
+    head();
+    const fit = (txt, w, size, bold) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); let z = size; while (z > 6.5 && doc.getTextWidth(txt) > w) { z -= 0.5; doc.setFontSize(z); } };
+    list.forEach((g, i) => {
+        if (y + ROW > H - 14) { doc.addPage(); head(); }
+        if (i % 2 === 0) { doc.setFillColor(244, 246, 252); doc.rect(M, y - 4.6, W - 2 * M, ROW, 'F'); }
+        doc.setTextColor(...NAVY);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(String(i + 1), M + 1.5, y);
+        fit(g.guest, 54, 10, true); doc.text(g.guest, M + 10, y);
+        fit(g.by + (g.parent ? ' (' + g.parent + ')' : ''), 44, 9, false); doc.text(g.by + (g.parent ? ' (' + g.parent + ')' : ''), M + 66, y);
+        fit(g.phone || '-', 40, 9, false); doc.text(g.phone || '-', M + 112, y);
+        doc.setFont('courier', 'bold'); doc.setFontSize(10); doc.text(g.code, M + 152, y);
+        doc.setDrawColor(...NAVY); doc.setLineWidth(0.3); doc.rect(W - M - 8, y - 4, 5.4, 5.4);
+        if (g.came) { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('x', W - M - 5.3, y + 0.2, { align: 'center' }); }
+        y += ROW;
+    });
+    const pages = doc.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) { doc.setPage(p); doc.setTextColor(120, 126, 150); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text('Page ' + p + ' of ' + pages, W - M, H - 6, { align: 'right' }); }
+    doc.save('guest-list.pdf');
+}
+
+// ---------- song details: every song with song name, singer, label (a mix has many songs) ----------
+// One entry per solo dancer and per team with a group song.
+function compSongOwners() {
+    const solos = compSolos().map((e) => ({ kind: 'solo', id: e.id, who: (compStudent(e.student_id) || {}).name || '#' + e.student_id, cat: e.category || '', team: (compTeams.find((t) => t.id === e.team_id) || {}).name || '' }));
+    const groups = compTeams.filter((t) => compGroupers().some((x) => x.team_id === t.id)).map((t) => ({ kind: 'group', id: t.id, who: t.name, cat: t.category || '', team: '' }));
+    return solos.concat(groups).sort((a, b) => a.cat.localeCompare(b.cat) || a.kind.localeCompare(b.kind) || a.who.localeCompare(b.who));
+}
+function compTracksOf(o) { return (compTracks || []).filter((t) => t.kind === o.kind && (o.kind === 'solo' ? t.entry_id === o.id : t.team_id === o.id)); }
+function compSongDetailsHtml() {
+    if (compTracks === null) return '';
+    const owners = compSongOwners();
+    const missing = owners.filter((o) => !compTracksOf(o).length);
+    const cell = 'padding:5px 8px; border-top:1px solid var(--border-soft, #eceef4); vertical-align:top;';
+    const rows = owners.map((o) => {
+        const tr = compTracksOf(o);
+        const who = `<td style="${cell} font-weight:600;" rowspan="${Math.max(1, tr.length)}">${escapeHtml(o.who)}<div style="color:var(--ink-faint); font-weight:400; font-size:0.85em;">${o.kind === 'solo' ? 'Solo' : 'Group'} · ${o.cat}${o.team ? ' · ' + escapeHtml(o.team) : ''}</div></td>`;
+        if (!tr.length) return `<tr>${who}<td colspan="5" style="${cell} color:var(--danger); font-weight:600;">details missing</td></tr>`;
+        return tr.map((t, i) => `<tr>${i === 0 ? who : ''}<td style="${cell}">${i + 1}</td><td style="${cell}">${escapeHtml(t.title)}</td><td style="${cell}">${escapeHtml(t.singer)}</td><td style="${cell}">${escapeHtml(t.label)}</td><td style="${cell}">${escapeHtml(t.part || '')}</td></tr>`).join('');
+    }).join('');
+    return `<details style="border:1px solid var(--border-soft, #eceef4); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
+        <summary style="cursor:pointer; font-weight:700; font-size:0.9em;">🎵 Song details (song name, singer, label): <b>${owners.length - missing.length}</b> of <b>${owners.length}</b> songs done${missing.length ? ` · <span style="color:var(--danger);">${missing.length} missing</span>` : ' ✓'}</summary>
+        <div style="color:var(--ink-faint); font-size:0.8em; margin:6px 0;">Students and teams write them in the member app, under each song. A mix has one line per song. Download the list to submit it.</div>
+        <button class="btn btn-outline btn-sm" onclick="compSongsCsv()" ${compTracks.length ? '' : 'disabled'}>Download the song list (CSV)</button>
+        <div style="overflow-x:auto; margin-top:8px;"><table style="width:100%; border-collapse:collapse; font-size:0.88em;">
+            <thead><tr style="text-align:left; color:var(--ink-faint); font-size:0.82em;"><th style="padding:4px 8px;">Who</th><th style="padding:4px 8px;">#</th><th style="padding:4px 8px;">Song name</th><th style="padding:4px 8px;">Singer</th><th style="padding:4px 8px;">Label</th><th style="padding:4px 8px;">Part of the audio</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="6" style="padding:8px; color:var(--ink-faint);">No songs yet.</td></tr>'}</tbody></table></div>
+    </details>`;
+}
+function compSongsCsv() {
+    const rows = [['Type', 'Dancer / team', 'Category', 'Team (solo)', 'Song #', 'Song name', 'Singer(s)', 'Label', 'Part of the audio']];
+    compSongOwners().forEach((o) => {
+        const tr = compTracksOf(o);
+        if (!tr.length) rows.push([o.kind === 'solo' ? 'Solo' : 'Group', o.who, o.cat, o.team, '', '(details missing)', '', '', '']);
+        tr.forEach((t, i) => rows.push([o.kind === 'solo' ? 'Solo' : 'Group', o.who, o.cat, o.team, i + 1, t.title, t.singer, t.label, t.part || '']));
+    });
+    compDownloadCsv('songs.csv', rows);
+}
+
+// ---------- time check: does the whole day fit 15:00 to 17:30, without breaks? ----------
+// Song lengths as uploaded (else solo 3:30, group 4:30), 1 minute between performances, welcome, extras, results.
+function compTimeHtml() {
+    if (typeof CompScore === 'undefined') return '';
+    const set = (compEvent && compEvent.settings) || {};
+    const start = set.start_time || '15:00', limit = set.end_time || '17:30';
+    const solos = compSolos().map((e) => Number(e.solo_song_seconds) || 210);
+    const groups = compTeams.filter((t) => compGroupers().some((x) => x.team_id === t.id)).map((t) => Number(t.group_song_seconds) || 270);
+    if (!solos.length && !groups.length) return '';
+    const mins = CompScore.estimateMinutes({ soloSeconds: solos, groupSeconds: groups, extra: compActivities().length > 0 });
+    const end = CompScore.clockPlus(start, mins);
+    const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+    const over = toMin(end) - toMin(CompScore.clockPlus(limit, 0));
+    const cap = Math.max(0, Math.floor((toMin(CompScore.clockPlus(limit, 0)) - toMin(start) - 5 - 15 - (compActivities().length ? 10 : 0) - groups.length * (4.5 + 1)) / (3.5 + 1)));
+    return `<div style="margin:8px 0; padding:8px 12px; border-radius:10px; background:${over > 0 ? '#fdecec' : '#eaf6ee'}; font-size:0.9em;">🕒 <b>${solos.length}</b> solos + <b>${groups.length}</b> groups: about <b>${mins} min</b> (${start} → <b>${end}</b>, no breaks, 1 min between performances). ${over > 0 ? `<b style="color:var(--danger);">${over} min after ${limit}.</b> With ${groups.length} groups about <b>${cap}</b> solos fit.` : '<b style="color:var(--success);">Fits before ' + limit + '.</b>'}</div>`;
 }

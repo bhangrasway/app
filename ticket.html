@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Entry ticket · Bhangra Sway · Inter Academy Competition 2027</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+:root{ --navy:#141a3a; --gold:#c9971c; --ink:#141a3a; --soft:#6e7496; --bg:#f4f1e8; }
+@media (prefers-color-scheme: dark){ :root{ --bg:#0f1330; } }
+*{ box-sizing:border-box; }
+body{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:16px; }
+.ticket{ width:100%; max-width:380px; background:#fffdf7; border:3px solid var(--gold); border-radius:22px; padding:22px 20px 18px; text-align:center; color:var(--ink); box-shadow:0 10px 30px rgba(0,0,0,.18); }
+.ticket img.logo{ width:76px; height:76px; border-radius:50%; }
+.brand{ letter-spacing:.3em; font-size:.78rem; font-weight:800; color:#8c640a; margin-top:6px; }
+h1{ font-size:1.15rem; margin:4px 0 2px; }
+.sub{ font-size:.84rem; color:var(--soft); }
+.qr{ background:#fff; border-radius:14px; padding:12px; margin:16px auto 8px; width:fit-content; border:1px solid #ece6d2; }
+.qr svg{ display:block; width:240px; height:240px; }
+.code{ font-size:2rem; font-weight:900; letter-spacing:.28em; margin-left:.28em; }
+.free{ display:inline-block; margin-top:10px; padding:5px 14px; border-radius:999px; background:#e6f4ea; color:#1b6b34; font-weight:800; font-size:.85rem; }
+.note{ font-size:.8rem; color:var(--soft); margin-top:12px; line-height:1.45; }
+button{ margin-top:14px; padding:11px 22px; border-radius:12px; border:0; background:var(--navy); color:#fff; font-weight:800; font-size:1rem; cursor:pointer; }
+.err{ color:#b3261e; font-weight:700; }
+@media print{ body{ background:#fff; display:block; padding:0; } .ticket{ box-shadow:none; margin:0 auto; } button{ display:none; } }
+</style>
+</head>
+<body>
+<div class="ticket">
+    <img class="logo" src="logo.png" alt="">
+    <div class="brand">BHANGRA SWAY</div>
+    <h1>Inter Academy Competition 2027</h1>
+    <div class="sub">Sunday 31 January 2027 · Teatro, Pontevico</div>
+    <div class="sub" style="font-size:.74rem; margin-top:2px;">in collaboration with <b>GB Events</b></div>
+    <div class="qr" id="qr"></div>
+    <div class="code" id="code"></div>
+    <div class="free">Free entry · Ingresso gratuito · Entry muft</div>
+    <div class="note"><b>One QR for the whole family.</b> Show it (or the code) at the entrance.<br><b>Un solo QR per tutta la famiglia.</b> Mostralo (o il codice) all'ingresso.<br><b>Poore parivaar layi ikko QR.</b> Darwaze te dikhao.</div>
+    <button onclick="window.print()">Print / Stampa</button>
+</div>
+<script>
+(function () {
+    var c = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    var qrBox = document.getElementById('qr');
+    if (!c) { qrBox.innerHTML = '<span class="err">No code in this link.</span>'; return; }
+    document.getElementById('code').textContent = c;
+    try {
+        var q = qrcode(0, 'M');
+        q.addData(c);
+        q.make();
+        qrBox.innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
+    } catch (e) { qrBox.innerHTML = '<span class="err">Could not draw the QR. Use the code.</span>'; }
+})();
+</script>
+</body>
+</html>

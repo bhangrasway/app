@@ -116,7 +116,8 @@
     // the extra, non-competitive activities → B groups → A groups.
     // entries: {id, do_solo, do_group, do_activity, category, team_id}
     // guests: lines "name | minutes" (guest performers). They dance right after the last solo, no break before them.
-    function buildRunningOrder({ entries, teams, rand, breakEvery = 11, guests = [] }) {
+    // No breaks by default (coach, 2026-12-02: 15:00 to 17:30 without a break); pass breaks:true to get them back.
+    function buildRunningOrder({ entries, teams, rand, breakEvery = 11, guests = [], breaks = false }) {
         const slots = [];
         let pos = 1;
         const n = { A: 0, B: 0 };
@@ -125,7 +126,7 @@
         ['B', 'A'].forEach((cat) => {
             const solos = lotteryOrder(entries.filter((e) => e.do_solo && e.category === cat), rand);
             solos.forEach((e, i) => {
-                if (i > 0 && i % breakEvery === 0) push({ kind: 'break', category: cat, label: 'Judges break', minutes: 5 });
+                if (breaks && i > 0 && i % breakEvery === 0) push({ kind: 'break', category: cat, label: 'Judges break', minutes: 5 });
                 push({ kind: 'solo', category: cat, entry_id: e.id, code: code(cat) });
             });
             if (cat === 'A') {
@@ -134,17 +135,17 @@
                     push({ kind: 'kids', category: null, label: 'Guest performance: ' + p[0].trim(), minutes: m > 0 ? Math.round(m) : null });
                 });
             }
-            if (solos.length) push({ kind: 'break', category: cat, label: 'Break', minutes: 5 });
+            if (breaks && solos.length) push({ kind: 'break', category: cat, label: 'Break', minutes: 5 });
         });
         if (entries.some((e) => e.do_activity)) {
             push({ kind: 'kids', category: null, label: 'Extra activities (not a competition)' });
-            push({ kind: 'break', category: null, label: 'Break', minutes: 10 });
+            if (breaks) push({ kind: 'break', category: null, label: 'Break', minutes: 10 });
         }
         ['B', 'A'].forEach((cat, ci) => {
             const cats = teams.filter((t) => t.category === cat);
             lotteryOrder(cats.map((t) => ({ ...t, team_id: t.id })), rand)
                 .forEach((t) => push({ kind: 'group', category: cat, team_id: t.id, code: code(cat) }));
-            if (ci === 0 && cats.length) push({ kind: 'break', category: null, label: 'Break', minutes: 5 });
+            if (breaks && ci === 0 && cats.length) push({ kind: 'break', category: null, label: 'Break', minutes: 5 });
         });
         return slots;
     }
@@ -175,7 +176,21 @@
         return { big, certs: big, small: participant, participant, extra, tiers, people: people.length, winners: winners.size };
     }
 
-    const api = { SOLO_CRITERIA, SOLO_EXTRA, GROUP_CRITERIA, computeResults, lotteryOrder, buildRunningOrder, computeTrophies, r1 };
+    // How long the day lasts (minutes): welcome + every song + a changeover after each performance
+    // + extra activities + guest performances + results/trophies. Unknown song lengths: solo 3:30, group 4:30.
+    function estimateMinutes({ soloSeconds = [], groupSeconds = [], extra = false, guestMinutes = 0, changeoverSec = 60, welcomeMin = 5, extraMin = 10, resultsMin = 15 }) {
+        const perf = soloSeconds.concat(groupSeconds);
+        const dance = perf.reduce((t, x) => t + x, 0) / 60;
+        const changes = perf.length * changeoverSec / 60;
+        return Math.round(welcomeMin + dance + changes + (extra ? extraMin : 0) + guestMinutes + resultsMin);
+    }
+    // '15:00' + 142 minutes -> '17:22'
+    function clockPlus(start, minutes) {
+        const m = /^(\d{1,2}):(\d\d)$/.exec(String(start || '15:00')) || [0, '15', '00'];
+        const t = Number(m[1]) * 60 + Number(m[2]) + Math.round(minutes);
+        return String(Math.floor(t / 60) % 24).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+    }
+    const api = { estimateMinutes, clockPlus, SOLO_CRITERIA, SOLO_EXTRA, GROUP_CRITERIA, computeResults, lotteryOrder, buildRunningOrder, computeTrophies, r1 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CompScore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

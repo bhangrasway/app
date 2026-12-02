@@ -21,7 +21,8 @@
     // language, including English) is never overridden.
     try { if (!localStorage.getItem('bs_lang')) localStorage.setItem('bs_lang', 'it'); } catch {}
 </script>
-<script src="i18n.js?v=34"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="i18n.js?v=44"></script>
 <script src="anagrafica.js?v=3"></script>
 <script src="pdfview.js?v=2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2220,6 +2221,7 @@ async function loadCompetitionCard() {
     if (myCompetition) renderCompetitionCard();
     renderCompetitionBanner();
     loadCouponCard();
+    loadSongTracks();
 }
 // Short pointer on the first tab while registration is open and this
 // student has not registered yet, so nobody misses it.
@@ -2317,42 +2319,57 @@ async function loadCouponCard() {
     myCoupons = data && data.status === 'ok' && data.eligible ? data : null;
     renderCouponCard();
 }
+// ONE QR code for the whole family: the student sends it to the relatives and shows it at the entrance.
+// The Door screen scans it and sees every guest added below, ticking each one when they come in.
+function qrSvg(text) {
+    try { const q = qrcode(0, 'M'); q.addData(String(text)); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { return ''; }
+}
+function ticketLink(code) { return new URL('ticket.html?c=' + encodeURIComponent(code), location.href).href; }
 function renderCouponCard() {
     const card = document.getElementById('couponCard');
     if (!card) return;
     card.classList.toggle('hidden', !myCoupons);
     if (!myCoupons) return;
-    const { max, coupons } = myCoupons;
-    const full = coupons.length >= max;
+    const { coupons, family_code: fam } = myCoupons;
     const row = (c) => `<div style="display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--border-soft);">
-        <div style="flex:1; min-width:0;"><div style="font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(c.guest_name)}</div>
-            <div style="font-size:0.85em; letter-spacing:2px; font-weight:800; color:${c.used ? 'var(--ink-faint)' : 'var(--accent)'};">${escapeHtml(c.code)}${c.used ? ` <span style="letter-spacing:0; font-weight:600;">· ${escapeHtml(t('mv2_cp_used'))}</span>` : ''}</div></div>
-        ${c.used ? '' : `<button class="btn btn-outline btn-sm" onclick="shareCoupon(${c.id})">${escapeHtml(t('mv2_cp_share'))}</button>
-        <button class="btn btn-outline btn-sm" onclick="deleteCoupon(${c.id})" title="${escapeHtml(t('mv2_cp_remove'))}">×</button>`}
+        <div style="flex:1; min-width:0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())}${c.used ? ` <span style="color:var(--success); font-weight:600; font-size:0.85em;">✓ ${escapeHtml(t('mv2_cp_came'))}</span>` : ''}</div>
+        ${c.used ? '' : `<button class="btn btn-outline btn-sm" onclick="deleteCoupon(${c.id})" title="${escapeHtml(t('mv2_cp_remove'))}">×</button>`}
     </div>`;
+    const inp = (id, ph) => `<input type="text" id="${id}" maxlength="40" placeholder="${escapeHtml(t(ph))}" style="flex:1; min-width:0; padding:9px 11px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.95em;">`;
     card.innerHTML = `
         <h3 style="font-size:1.05em; margin:0 0 4px;">${escapeHtml(t('mv2_cp_title'))}</h3>
-        <div style="color:var(--ink-soft); font-size:0.88em; line-height:1.45;">${escapeHtml(t('mv2_cp_sub', { max }))}</div>
-        <div style="margin-top:6px;">${coupons.map(row).join('')}</div>
-        ${full ? `<div style="color:var(--ink-faint); font-size:0.85em; margin-top:8px;">${escapeHtml(t('mv2_cp_full', { max }))}</div>`
-        : `<div style="display:flex; gap:8px; margin-top:10px;"><input type="text" id="couponName" maxlength="40" placeholder="${escapeHtml(t('mv2_cp_name'))}" style="flex:1; min-width:0; padding:9px 11px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.95em;">
-            <button class="btn btn-primary" onclick="addCoupon()" ${couponBusy ? 'disabled' : ''}>${escapeHtml(t('mv2_cp_add'))}</button></div>`}
+        <div style="color:var(--ink-soft); font-size:0.88em; line-height:1.45;">${escapeHtml(t('mv2_cp_sub'))}</div>
+        ${fam ? `<div style="margin-top:12px; padding:14px; border:1px solid var(--border-soft); border-radius:var(--radius-sm); text-align:center;">
+            <div style="font-weight:700; font-size:0.9em; margin-bottom:8px;">${escapeHtml(t('mv2_cp_family_title'))}</div>
+            <a href="${escapeHtml(ticketLink(fam))}" target="_blank" rel="noopener" title="${escapeHtml(t('mv2_cp_open_ticket'))}" style="display:block; width:190px; height:190px; margin:0 auto; background:#fff; border:1px solid var(--border-soft); border-radius:12px; padding:8px;">${qrSvg(fam)}</a>
+            <div style="font-size:0.78em; color:var(--ink-faint); margin-top:10px;">${escapeHtml(t('mv2_cp_code_label'))}</div>
+            <div style="font-size:2em; letter-spacing:8px; margin-left:8px; font-weight:900; color:var(--accent);">${escapeHtml(fam)}</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:10px;"><button class="btn btn-primary btn-sm" onclick="shareFamily()">${escapeHtml(t('mv2_cp_share'))}</button>
+            <button class="btn btn-outline btn-sm" onclick="downloadFamilyQr()">${escapeHtml(t('mv2_cp_dl'))}</button>
+            <button class="btn btn-outline btn-sm" onclick="copyFamilyCode()" id="copyCodeBtn">${escapeHtml(t('mv2_cp_copy'))}</button></div></div>` : ''}
+        <div style="margin-top:10px; font-weight:700; font-size:0.9em;">${escapeHtml(t('mv2_cp_list_title', { n: coupons.length }))}</div>
+        <div>${coupons.map(row).join('')}</div>
+        <div style="margin-top:10px; display:flex; gap:8px;">${inp('couponName', 'mv2_cp_name')}${inp('couponSurname', 'mv2_cp_surname')}
+            <button class="btn btn-primary" onclick="addCoupon()" ${couponBusy ? 'disabled' : ''}>${escapeHtml(t('mv2_cp_add'))}</button></div>
         <p class="error-text" id="couponError"></p>`;
 }
 async function addCoupon() {
     if (couponBusy) return;
-    const name = (document.getElementById('couponName').value || '').trim();
-    if (name.length < 2) { document.getElementById('couponError').textContent = t('mv2_cp_bad_name'); return; }
+    const val = (id) => (document.getElementById(id).value || '').trim();
+    const name = val('couponName'), surname = val('couponSurname');
+    const err = document.getElementById('couponError');
+    if (name.length < 2) { err.textContent = t('mv2_cp_bad_name'); return; }
+    if (surname.length < 2) { err.textContent = t('mv2_cp_bad_surname'); return; }
     couponBusy = true;
     const { data, error } = await supabaseClient.rpc('add_my_coupon_by_phone', {
-        p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode, p_guest_name: name
+        p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode, p_guest_name: name, p_guest_surname: surname
     });
     couponBusy = false;
     await loadCouponCard();
     if (error || data?.status !== 'ok') {
-        console.error('add_my_coupon_by_phone:', error || data);
+        console.error('add_my_coupon_by_phone (has competition_guests_songs.sql been run?):', error || data);
         const el = document.getElementById('couponError');
-        if (el) el.textContent = t(data?.status === 'full' ? 'mv2_cp_full' : 'mv2_comp_error', { max: 5 });
+        if (el) el.textContent = t(data?.status === 'hall_full' ? 'mv2_cp_hall_full' : data?.status === 'bad_surname' ? 'mv2_cp_bad_surname' : data?.status === 'bad_name' ? 'mv2_cp_bad_name' : 'mv2_comp_error');
     }
 }
 async function deleteCoupon(id) {
@@ -2362,11 +2379,41 @@ async function deleteCoupon(id) {
     couponBusy = false;
     loadCouponCard();
 }
-function shareCoupon(id) {
-    const c = myCoupons && myCoupons.coupons.find((x) => x.id === id);
-    if (!c) return;
-    const text = t('mv2_cp_msg', { name: c.guest_name, code: c.code });
+// Send the family QR on WhatsApp (the link opens the big QR page)
+function shareFamily() {
+    const fam = myCoupons && myCoupons.family_code;
+    if (!fam) return;
+    const text = t('mv2_cp_msg', { name: '', code: fam, link: ticketLink(fam) }).replace('  ', ' ');
     window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+}
+function copyFamilyCode() {
+    const fam = myCoupons && myCoupons.family_code;
+    if (!fam) return;
+    const done = () => { const b = document.getElementById('copyCodeBtn'); if (b) { b.textContent = t('mv2_cp_copied'); setTimeout(() => { b.textContent = t('mv2_cp_copy'); }, 1800); } };
+    try { navigator.clipboard.writeText(fam).then(done, done); } catch (e) { done(); }
+}
+// Download the QR as a picture (or share it as a picture where the phone allows it)
+async function downloadFamilyQr() {
+    const fam = myCoupons && myCoupons.family_code;
+    if (!fam) return;
+    const q = qrcode(0, 'M'); q.addData(fam); q.make();
+    const n = q.getModuleCount(), cell = 12, quiet = 4, size = (n + 2 * quiet) * cell, textH = 70;
+    const cv = document.createElement('canvas'); cv.width = size; cv.height = size + textH;
+    const cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) cx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+    cx.fillStyle = '#141a3a'; cx.font = 'bold 34px system-ui, sans-serif'; cx.textAlign = 'center';
+    cx.fillText(fam, size / 2, size + 18);
+    cx.font = '20px system-ui, sans-serif'; cx.fillStyle = '#6e7496';
+    cx.fillText('Inter Academy Competition 2027 · 31 Jan · Teatro, Pontevico', size / 2, size + 50);
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    const file = new File([blob], 'bhangra-sway-family-qr.png', { type: 'image/png' });
+    try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: t('mv2_cp_msg', { name: '', code: fam, link: ticketLink(fam) }) }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 
 // Songs: the dancer's solo song, and the team song (any team member, last
@@ -2390,6 +2437,7 @@ function compSongsHtml() {
                 <input type="file" accept="audio/*,.mp3,.m4a,.aac,.wav" style="display:none;" onchange="uploadCompSong('${kind}', this)">
             </label>
             <p class="error-text" id="compSongError_${kind}" style="margin:6px 0 0;"></p>
+            ${songDetailsHtml(kind)}
         </div>`;
     };
     let html = entry.do_solo ? row('solo', t('mv2_comp_solo_song'), entry.solo_song, entry.solo_song_name, entry.solo_song_seconds, entry.solo_range) : '';
@@ -2397,6 +2445,61 @@ function compSongsHtml() {
     if (team) html += row('group', t('mv2_comp_group_song'), team.group_song, team.group_song_name, team.group_song_seconds, team.group_range, team.group_song_by);
     else html += `<div style="color:var(--ink-faint); font-size:0.82em; margin-top:8px;">${escapeHtml(t('mv2_comp_song_after_lock'))}</div>`;
     return html;
+}
+// ----- Song details: every song needs song name + singer + label (record company). A mix has many songs. -----
+let myTracks = { solo: [], group: [] };   // saved on the server
+let trackEdit = null;                      // { kind, tracks: [{title, singer, label}] } while the editor is open
+let trackBusy = false;
+async function loadSongTracks() {
+    const { data, error } = await supabaseClient.rpc('get_my_song_tracks_by_phone', { p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode });
+    if (error) { console.error('get_my_song_tracks_by_phone (has competition_guests_songs.sql been run?):', error); return; }
+    if (data && data.status === 'ok') { myTracks = { solo: data.solo || [], group: data.group || [] }; if (myCompetition && !trackEdit) renderCompetitionCard(); }
+}
+function songDetailsHtml(kind) {
+    const saved = myTracks[kind] || [];
+    const inp = (i, f, ph, v) => `<div style="font-size:0.72em; font-weight:700; color:var(--ink-faint); margin-top:8px;">${escapeHtml(t(ph))}</div><input type="text" maxlength="200" value="${escapeHtml(v || '')}" placeholder="${escapeHtml(t(ph))}" oninput="trackField(${i}, '${f}', this.value)" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.92em; margin-top:2px;">`;
+    if (trackEdit && trackEdit.kind === kind) {
+        return `<div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-soft);">
+            <div style="font-weight:700; font-size:0.9em;">${escapeHtml(t('mv2_sd_title'))}</div>
+            <div style="color:var(--ink-soft); font-size:0.82em; line-height:1.4; margin:2px 0 4px;">${escapeHtml(t('mv2_sd_sub'))}</div>
+            ${trackEdit.tracks.map((tr, i) => `<div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:8px 10px; margin-top:8px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;"><b style="font-size:0.85em;">${i + 1}.</b>${trackEdit.tracks.length > 1 ? `<button class="btn btn-outline btn-sm" onclick="removeTrack(${i})">×</button>` : ''}</div>
+                ${inp(i, 'title', 'mv2_sd_song', tr.title)}${inp(i, 'singer', 'mv2_sd_singer', tr.singer)}${inp(i, 'label', 'mv2_sd_label', tr.label)}${inp(i, 'part', 'mv2_sd_part', tr.part)}</div>`).join('')}
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                <button class="btn btn-outline btn-sm" onclick="addTrack()" ${trackEdit.tracks.length >= 12 ? 'disabled' : ''}>+ ${escapeHtml(t('mv2_sd_add'))}</button>
+                <button class="btn btn-primary btn-sm" onclick="saveTracks()" ${trackBusy ? 'disabled' : ''}>${escapeHtml(t('mv2_sd_save'))}</button>
+                <button class="btn btn-outline btn-sm" onclick="cancelTracks()">${escapeHtml(t('mv2_sd_cancel'))}</button></div>
+            <p class="error-text" id="trackError_${kind}" style="margin:6px 0 0;"></p></div>`;
+    }
+    return `<div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-soft);">
+        <div style="font-weight:700; font-size:0.9em;">${escapeHtml(t('mv2_sd_title'))}</div>
+        ${saved.length ? saved.map((x, i) => `<div style="font-size:0.85em; margin-top:4px;"><b>${i + 1}. ${escapeHtml(x.title)}</b> · ${escapeHtml(x.singer)} · <span style="color:var(--ink-soft);">${escapeHtml(x.label)}</span>${x.part ? ` · <span style="color:var(--ink-faint);">${escapeHtml(x.part)}</span>` : ''}</div>`).join('')
+            : `<div style="color:var(--danger); font-size:0.85em; font-weight:600; margin-top:4px;">${escapeHtml(t('mv2_sd_missing'))}</div>`}
+        <button class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="editTracks('${kind}')">${escapeHtml(t(saved.length ? 'mv2_sd_edit' : 'mv2_sd_add_details'))}</button></div>`;
+}
+function editTracks(kind) {
+    const saved = (myTracks[kind] || []).map((x) => ({ ...x }));
+    trackEdit = { kind, tracks: saved.length ? saved : [{ title: '', singer: '', label: '', part: '' }] };
+    renderCompetitionCard();
+}
+function trackField(i, f, v) { if (trackEdit && trackEdit.tracks[i]) trackEdit.tracks[i][f] = v; }
+function addTrack() { if (trackEdit && trackEdit.tracks.length < 12) { trackEdit.tracks.push({ title: '', singer: '', label: '', part: '' }); renderCompetitionCard(); } }
+function removeTrack(i) { if (trackEdit && trackEdit.tracks.length > 1) { trackEdit.tracks.splice(i, 1); renderCompetitionCard(); } }
+function cancelTracks() { trackEdit = null; renderCompetitionCard(); }
+async function saveTracks() {
+    if (!trackEdit || trackBusy) return;
+    const kind = trackEdit.kind;
+    const tracks = trackEdit.tracks.map((x) => ({ title: (x.title || '').trim(), singer: (x.singer || '').trim(), label: (x.label || '').trim(), part: (x.part || '').trim() }));
+    const showErr = (m) => { const el = document.getElementById('trackError_' + kind); if (el) el.textContent = m; };
+    if (tracks.some((x) => !x.title || !x.singer || !x.label)) { showErr(t('mv2_sd_bad')); return; }
+    trackBusy = true;
+    const { data, error } = await supabaseClient.rpc('set_my_song_tracks_by_phone', { p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode, p_kind: kind, p_tracks: tracks });
+    trackBusy = false;
+    if (error || data?.status !== 'ok') { console.error('set_my_song_tracks_by_phone:', error || data); showErr(t(data?.status === 'bad_tracks' ? 'mv2_sd_bad' : 'mv2_comp_error')); return; }
+    trackEdit = null;
+    myTracks[kind] = tracks;
+    await loadSongTracks();
+    renderCompetitionCard();
 }
 function compAudioSeconds(file) {
     return new Promise((resolve) => {

@@ -63,6 +63,14 @@ const IT = {
     "Ranked by YOUR scores only. Other judges' scores are not shown.": 'Classifica in base ai TUOI voti. I voti degli altri giudici non si vedono.', 'Nothing scored yet.': 'Ancora nessun voto completo.',
     'Live scoring': 'Voti in diretta', 'My scores': 'I miei voti', 'No scores given yet.': 'Nessun voto dato finora.',
     'Total': 'Totale', 'in progress': 'in corso', 'not sent': 'non inviato', 'sent': 'inviato',
+    'Students': 'Allievi', 'Selected': 'Scelto', 'Done, back to the list': 'Fatto, torna all’elenco', 'NOW DANCING': 'IN SCENA ORA', 'GET READY': 'PREPARATI', 'on stage': 'in scena', 'done': 'fatto', 'waiting': 'in attesa',
+    'Search a name…': 'Cerca un nome…', 'All': 'Tutti', 'No performances yet.': 'Ancora nessuna esibizione.',
+    'Tap a student to see or change YOUR numbers. You can change them any time, also after the performance.': 'Tocca un allievo per vedere o cambiare i TUOI voti. Puoi cambiarli quando vuoi, anche dopo l’esibizione.',
+    'Pick a student in the Students tab first.': 'Scegli prima un allievo nella scheda Allievi.',
+    'This one has not danced yet: you can score it when it is on stage.': 'Non ha ancora ballato: potrai votarlo quando sarà in scena.',
+    'Saved ✓': 'Salvato ✓', 'Back to the list': 'Torna all’elenco',
+    'This one is on stage: to call the next participant use the Live scoring tab.': 'È in scena: per chiamare il prossimo partecipante usa la scheda Voti in diretta.',
+    'Changes are saved by themselves. You can change a number any time.': 'Le modifiche si salvano da sole. Puoi cambiare un voto quando vuoi.',
     'Enter the PIN the coach gave you.': 'Inserisci il PIN che ti ha dato l’insegnante.',
     'Open': 'Apri', 'Wrong PIN. Try again.': 'PIN sbagliato. Riprova.',
     'Too many wrong PINs from this device. Wait 15 minutes, then try again.': 'Troppi PIN sbagliati da questo dispositivo. Aspetta 15 minuti e riprova.'
@@ -87,7 +95,7 @@ window.setCompLang = (l) => {
     lastRenderKey = '';
     if (st && st.status === 'bad_pin') pinGate(); else render();
 };
-const DOOR_PRICE = 5;
+// Entry is FREE for everyone (coach, 2026-12-02): the door only counts the people.
 const CHANGEOVER_SECONDS = 60;
 
 const app = document.getElementById('app');
@@ -97,7 +105,7 @@ if (ROLE === 'projector') { document.body.classList.add('projector'); document.g
 setTimeout(() => renderLangSwitch(), 0);
 
 // Name shown on every screen and printed paper: brand + competition (the title saved in the database is not used)
-const COMP_BRAND = 'Bhangra Sway', COMP_NAME = 'Inter Academy Competition 2027';
+const COMP_BRAND = 'Bhangra Sway', COMP_NAME = 'Inter Academy Competition 2027', COMP_PARTNER = 'GB Events';   // in collaboration with GB Events (its logo is added later, from Control)
 // Age from an Italian codice fiscale (null when it cannot be read)
 function ageFromCf(cf) {
     const m = /^[A-Z]{6}(\d\d)([ABCDEHLMPRST])(\d\d)/i.exec(String(cf || '').trim());
@@ -123,7 +131,13 @@ const songUrl = (path) => (!path ? null : path.startsWith('demo:') ? null : supa
 // Every screen works on the same normalised state:
 // { event, live, slots[], teams[], scores{slotId:{1:{},2:{},3:{}}}, kids[], serverOffset }
 // ---- Demo: fake event in localStorage, shared between tabs ----
-const DEMO_KEY = 'comp_demo_state_v1';
+function demoFamilies() {
+    return {
+        DEMO22: { student: 'Simran Kaur', parent: 'Harjit Kaur', guests: [{ id: 1, name: 'Harjit Kaur', in: false }, { id: 2, name: 'Gurdeep Singh', in: false }, { id: 3, name: 'Nanki Kaur', in: true }, { id: 4, name: 'Jashan Singh', in: false }] },
+        USED99: { student: 'Kiran Kaur', parent: 'Paramjit Singh', guests: [{ id: 5, name: 'Paramjit Singh', in: true }, { id: 6, name: 'Aunt Kiran', in: true }] }
+    };
+}
+const DEMO_KEY = 'comp_demo_state_v2';
 const DEMO_NAMES = ['Arjun', 'Simran', 'Gurleen', 'Harman', 'Jaspreet', 'Kiran', 'Manvir', 'Navdeep', 'Parveen', 'Rajveer', 'Sukhman', 'Tanveer',
     'Amrit', 'Baljit', 'Charan', 'Daman', 'Ekam', 'Fateh', 'Gagan', 'Ishmeet', 'Jasleen', 'Karan', 'Lovepreet', 'Mehar', 'Noor', 'Onkar',
     'Prabh', 'Rehmat', 'Sahib', 'Taran', 'Ujjwal', 'Veer', 'Waris', 'Yuvraj', 'Zorawar', 'Aaliya', 'Bani', 'Diljot', 'Gunveer', 'Harleen', 'Inder'];
@@ -189,12 +203,14 @@ function demoPreset(s, preset) {
         s.live.revealed = { option: 1, cats, at: new Date().toISOString(), step: Number(params.get('step')) || 0, shown: params.has('shown') ? Number(params.get('shown')) : 0 };   // practice: starts empty, &step=&shown= jump ahead
     }
 }
+let demoPresetDone = false;
 const demo = {
     read() {
-        try { const s = JSON.parse(localStorage.getItem(DEMO_KEY)); const want = params.get('preset') || ''; if (s && s.slots && Array.isArray(s.entries) && s.entries.length && (!want || s.preset === want)) return s; } catch (e) { /* fresh */ }   // a link with &preset= always starts from that moment   // an old practice state without the people list is replaced
+        try { const s = JSON.parse(localStorage.getItem(DEMO_KEY)); const want = params.get('preset') || ''; if (s && s.slots && Array.isArray(s.entries) && s.entries.length && (!want || demoPresetDone || s.preset === want)) { demoPresetDone = true; return s; } } catch (e) { /* fresh */ }   // a link with &preset= always starts from that moment   // an old practice state without the people list is replaced
         const f = demoFresh();
         demoPreset(f, params.get('preset'));
         f.preset = params.get('preset') || '';
+        demoPresetDone = true;   // the preset is applied ONCE when this page opens; two practice tabs with different presets must not overwrite each other every second
         this.write(f);
         return f;
     },
@@ -215,7 +231,8 @@ const demo = {
             }
         }
         s.submitted = s.submitted || {};
-        return { ...s, serverOffset: 0,
+        s.live = { ...s.live, door_coupons: Object.values(s.families || demoFamilies()).flatMap((f) => f.guests).filter((g) => g.in).length, door_cash: (s.walkins || []).length };
+        return { ...s, walkins: s.walkins || [], participants: (s.entries || []).filter((e) => e.do_solo || e.do_group || e.do_activity).map((e) => e.name).filter(Boolean).sort(), serverOffset: 0, guests: (() => { const all = Object.values(s.families || demoFamilies()).flatMap((f) => f.guests); return { invited: all.length, came: all.filter((g) => g.in).length, capacity: 250, participants: 61 }; })(),
             myScores: JUDGE_NO ? Object.fromEntries(Object.entries(s.scores).map(([k, v]) => [k, v[JUDGE_NO] || {}])) : null,
             mySubmitted: JUDGE_NO ? Object.keys(s.submitted).filter((k) => s.submitted[k][JUDGE_NO]).map(Number) : null,
             judgeName: JUDGE_NO ? s.judgeNames[JUDGE_NO] : null };
@@ -224,7 +241,8 @@ const demo = {
     async judgeSave(slotId, criteria, submitted) {
         let status = 'ok';
         await this.mutate((s) => {
-            if (s.live.current_slot_id !== slotId) { status = 'locked'; return; }
+            const sl = s.slots.find((y) => y.id === slotId);
+            if (!sl || (s.live.current_slot_id !== slotId && sl.status !== 'done')) { status = 'locked'; return; }   // on stage or already done: open
             s.scores[slotId] = s.scores[slotId] || {}; s.scores[slotId][JUDGE_NO] = criteria;
             s.submitted = s.submitted || {}; s.submitted[slotId] = s.submitted[slotId] || {}; s.submitted[slotId][JUDGE_NO] = !!submitted;
         });
@@ -232,6 +250,32 @@ const demo = {
     },
     async door(kind, delta) { await this.mutate((s) => { const k = kind === 'cash' ? 'door_cash' : kind === 'student' ? 'door_students' : 'door_free'; s.live[k] = Math.max(0, (s.live[k] || 0) + delta); }); },
     // practice coupons: DEMO22 and USED99 (already used)
+    // practice families: DEMO22 (one of four in) and USED99 (everybody in)
+    async family(code) {
+        const c = String(code || '').trim().toUpperCase();
+        let out = { status: 'not_found' };
+        await this.mutate((s) => {
+            s.families = s.families || demoFamilies();
+            const f = s.families[c];
+            if (f) out = { status: 'ok', family_code: c, student: f.student, parent: f.parent, guests: f.guests.map((g) => ({ ...g })) };
+        });
+        return out;
+    },
+    async walkin(name, surname, forName) {
+        await this.mutate((s) => { s.walkins = s.walkins || []; s.walkins.push({ id: Date.now(), name: name + ' ' + surname, for: forName, at: new Date().toISOString() }); s.live.door_cash = s.walkins.length; });
+        return { status: 'ok' };
+    },
+    async walkinRemove(id) {
+        await this.mutate((s) => { s.walkins = (s.walkins || []).filter((w) => w.id !== id); s.live.door_cash = s.walkins.length; });
+        return { status: 'ok' };
+    },
+    async guestIn(id, flag) {
+        await this.mutate((s) => {
+            Object.values(s.families || {}).forEach((f) => f.guests.forEach((g) => { if (g.id === id) g.in = !!flag; }));
+            s.live.door_coupons = Object.values(s.families || {}).reduce((t, f) => t + f.guests.filter((g) => g.in).length, 0);
+        });
+        return { status: 'ok' };
+    },
     async coupon(code, use) {
         const c = String(code || '').trim().toUpperCase();
         let out = { status: 'not_found' };
@@ -284,7 +328,7 @@ const real = {
         return {
             event: data.event, live: data.live || { phase: 'idle' }, slots: data.slots || [], teams: data.teams || [],
             myScores: data.my_scores, mySubmitted: data.my_submitted || [], judgeName: data.judge_name, scores: {},
-            serverOffset: new Date(data.now).getTime() - Date.now()
+            serverOffset: new Date(data.now).getTime() - Date.now(), guests: data.guests || null, walkins: data.walkins || [], participants: data.participants || []
         };
     },
     async controlState() {
@@ -295,12 +339,13 @@ const real = {
         const event = (ev.data || [])[0];
         if (!event) return { status: 'none' };
         this.eventId = event.id;
-        const [live, slots, teams, entries, scores] = await Promise.all([
+        const [live, slots, teams, entries, scores, coup] = await Promise.all([
             supa.from('comp_live').select('*').eq('event_id', event.id).maybeSingle(),
             supa.from('comp_slots').select('*').eq('event_id', event.id).order('position'),
             supa.from('comp_teams').select('*').eq('event_id', event.id).order('sort_order'),
             supa.from('comp_entries').select('id, student_id, kind, do_solo, do_group, do_activity, do_volunteer, volunteer_roles, category, team_id, withdrawn, solo_song_path, solo_song_seconds, students(*)').eq('event_id', event.id),
-            supa.from('comp_scores').select('slot_id, judge, criteria, submitted').eq('event_id', event.id)
+            supa.from('comp_scores').select('slot_id, judge, criteria, submitted').eq('event_id', event.id),
+            supa.from('comp_coupons').select('id, used_at').eq('event_id', event.id)
         ]);
         for (const r of [live, slots, teams, entries, scores]) if (r.error) throw r.error;
         const entryById = Object.fromEntries((entries.data || []).map((e) => [e.id, e]));
@@ -310,6 +355,8 @@ const real = {
         return {
             event, live: live.data || { phase: 'idle', door_cash: 0, door_free: 0 }, scores: sc, submitted: sent, serverOffset: 0,
             teams: teams.data || [],
+            guests: coup.error ? null : { invited: (coup.data || []).length, came: (coup.data || []).filter((c) => c.used_at).length, capacity: Number((event.settings || {}).capacity) || 250,
+                participants: (entries.data || []).filter((e) => !e.withdrawn && (e.do_solo || e.do_group || e.do_activity || e.do_volunteer)).length },
             entries: (entries.data || []).map((e) => { const stu = e.students || {}; const cf = stu.codicefiscale ?? stu.codice_fiscale ?? stu.codiceFiscale; return { ...e, name: stu.name || '?', parent: stu.parentname ?? stu.parent_name ?? stu.parentName ?? '', age: ageFromCf(cf) ?? (stu.age != null ? Number(stu.age) : null) }; }),
             slots: (slots.data || []).map((s) => {
                 const e = entryById[s.entry_id];
@@ -326,6 +373,29 @@ const real = {
         const { data, error } = await supa.rpc('comp_judge_save', { p_role: PIN_ROLE, p_pin: savedPin(), p_slot_id: slotId, p_criteria: criteria, p_submitted: !!submitted });
         if (error) throw error;
         return data.status;
+    },
+    async family(code) {
+        const { data, error } = await supa.rpc('comp_door_family', { p_pin: savedPin(), p_code: code });
+        if (error) throw error;
+        if (data.status === 'too_many' || data.status === 'bad_pin') throw new Error(data.status === 'too_many' ? 'too many wrong PINs, wait 15 minutes' : 'wrong PIN');
+        return data;
+    },
+    async walkin(name, surname, forName) {
+        const { data, error } = await supa.rpc('comp_door_walkin', { p_pin: savedPin(), p_name: name, p_surname: surname, p_for: forName });
+        if (error) throw error;
+        if (data.status === 'too_many' || data.status === 'bad_pin') throw new Error(data.status === 'too_many' ? 'too many wrong PINs, wait 15 minutes' : 'wrong PIN');
+        return data;
+    },
+    async walkinRemove(id) {
+        const { data, error } = await supa.rpc('comp_door_walkin_remove', { p_pin: savedPin(), p_id: id });
+        if (error) throw error;
+        return data;
+    },
+    async guestIn(id, flag) {
+        const { data, error } = await supa.rpc('comp_door_guest_in', { p_pin: savedPin(), p_guest_id: id, p_in: !!flag });
+        if (error) throw error;
+        if (data.status !== 'ok') throw new Error(data.status);
+        return data;
     },
     async coupon(code, use) {
         const { data, error } = await supa.rpc('comp_door_coupon', { p_pin: savedPin(), p_code: code, p_use: !!use });
@@ -650,7 +720,7 @@ function renderControl() {
     // The lists (volunteers, judges, sponsors, guests) can be filled in before the running order exists
     if (!st.slots.length && ctrlTab !== 'certs') {
         body = `<div class="card"><h3 style="margin-top:0;">Running order</h3>
-            <p class="muted">No running order yet. When the teams are locked and the songs are in, make it here: a lottery inside each category, B first, never two dancers of the same team one after the other, a judges break every 11 solos.</p>
+            <p class="muted">No running order yet. When the teams are locked and the songs are in, make it here: a lottery inside each category, B first, never two dancers of the same team one after the other, no breaks.</p>
             ${st.event.status === 'registration'
                 ? `<p style="color:#ffb3b1; font-weight:700;">Registration is still open. Lock the teams in admin first; then the running order can be made here.</p>`
                 : `<button class="btn primary" onclick="CompControl.buildOrder()" ${DEMO ? 'disabled' : ''}>Make running order (lottery)</button>`}</div>`;
@@ -746,8 +816,8 @@ function controlLive(cur, live) {
                 <div style="font-size:2em; font-weight:900; margin:4px 0;">${doneCount} / ${st.slots.length}</div>
                 <div style="height:8px; background:var(--bg2); border-radius:9px; overflow:hidden;"><div style="height:100%; width:${Math.round(doneCount / Math.max(1, st.slots.length) * 100)}%; background:var(--saffron);"></div></div></div>
             ${leadersHtml(leadersNow())}
-            <div class="card"><div class="faint" style="font-size:.8em; font-weight:700;">DOOR</div>
-                <div style="display:flex; gap:18px; margin-top:6px;"><div><div style="font-size:1.8em; font-weight:900;">€${(live.door_cash || 0) * DOOR_PRICE}</div><div class="faint" style="font-size:.82em;">${live.door_cash || 0} paid</div></div>
+            <div class="card"><div class="faint" style="font-size:.8em; font-weight:700;">DOOR${st.guests ? ` · guests with a code: <b>${st.guests.came}</b> came, <b>${Math.max(0, st.guests.invited - st.guests.came)}</b> still to come (of ${st.guests.invited})` : ''}</div>
+                <div style="display:flex; gap:18px; margin-top:6px;"><div><div style="font-size:1.8em; font-weight:900;">${(live.door_cash || 0) + (live.door_free || 0) + (live.door_students || 0) + (live.door_coupons || 0)}</div><div class="faint" style="font-size:.82em;">people in (free)</div></div>
                 <div><div style="font-size:1.8em; font-weight:900;">${live.door_free || 0}</div><div class="faint" style="font-size:.82em;">under 6, free</div></div>
                 <div><div style="font-size:1.8em; font-weight:900;">${live.door_students || 0}</div><div class="faint" style="font-size:.82em;">students, free</div></div>
                 <div><div style="font-size:1.8em; font-weight:900;">${live.door_coupons || 0}</div><div class="faint" style="font-size:.82em;">coupon guests</div></div></div></div>
@@ -756,8 +826,19 @@ function controlLive(cur, live) {
                 <button class="btn small danger" style="margin-top:10px;" onclick="CompControl.restart()">Restart (clear scores)</button></div>
         </div></div>`;
 }
+// Time check for the running order that exists now: the song lengths, a changeover after each performance, extras, results.
+function orderTimeHtml() {
+    const set = st.event.settings || {};
+    const start = set.start_time || '15:00', limit = set.end_time || '17:30';
+    const secs = (kind) => st.slots.filter((x) => x.kind === kind).map((x) => Number(x.song_seconds) || (kind === 'solo' ? 210 : 270));
+    const guestMin = st.slots.filter((x) => x.kind === 'kids' && /^Guest performance/.test(x.label || '')).reduce((t, x) => t + (Number(x.minutes) || 5), 0);
+    const mins = S.estimateMinutes({ soloSeconds: secs('solo'), groupSeconds: secs('group'), extra: st.slots.some((x) => x.kind === 'kids' && !/^Guest performance/.test(x.label || '')), guestMinutes: guestMin, changeoverSec: CHANGEOVER_SECONDS });
+    const end = S.clockPlus(start, mins);
+    const limitMin = S.clockPlus(limit, 0), over = (Number(end.slice(0, 2)) * 60 + Number(end.slice(3))) - (Number(limitMin.slice(0, 2)) * 60 + Number(limitMin.slice(3)));
+    return `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:${over > 0 ? '#3a1f22' : '#1d3a2a'}; font-size:.9em;">🕒 About <b>${mins} min</b>: ${esc(start)} → <b>${end}</b> (no breaks, ${CHANGEOVER_SECONDS / 60} min between performances). ${over > 0 ? `<b style="color:#ffb3b1;">${over} min after ${esc(limit)}.</b>` : `<b style="color:#8be2a8;">Fits before ${esc(limit)}.</b>`}</div>`;
+}
 function controlOrder(cur) {
-    return `<div class="card"><div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+    return `<div class="card">${orderTimeHtml()}<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
         <h3 style="margin:0;">Running order</h3><div style="display:flex; gap:8px;"><button class="btn small danger" onclick="CompControl.restart()">Restart (clear scores)</button>${DEMO ? '' : `<button class="btn small" onclick="CompControl.buildOrder()">New lottery</button>`}</div></div>
         ${st.slots.map((s) => `<div class="list-row ${cur && cur.id === s.id ? 'now' : ''} ${s.status !== 'waiting' ? 'done' : ''}" style="cursor:pointer;" onclick="CompControl.jump(${s.id})">
             <span class="code" style="min-width:54px;">${esc(s.code || '')}</span>
@@ -923,6 +1004,7 @@ function registeredVolunteerLines() {
 function controlCerts() {
     return `${trophyPanelHtml()}<div class="card"><h3 style="margin-top:0;">Certificates (PDF, A4, ready to print) <span id="listSaved" class="faint" style="font-size:.6em; font-weight:700;"></span></h3>
         <p class="muted">One certificate per trophy: a winner gets one per win, everybody else one participation certificate (only once). Reveal the results first.</p>
+        ${partnerLogoHtml()}
         ${sponsorLogosHtml()}
         <div class="grid" style="grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));">
             <button class="btn" onclick="CompControl.trophyList()" title="How the trophies work, plus every student with the score and the trophy">Trophy list (scores + who gets what)</button>
@@ -1158,13 +1240,16 @@ async function certAssets() {
             sponsors.push({ data, ...(await dims(data)) });
         } catch (e) { console.warn('sponsor logo not loaded', l, e); }
     }
-    return { logo, sponsors };
+    let partner = null;
+    const pl = partnerLogo();
+    if (pl) { try { const data = pl.data || await toData(songUrl(pl.path)); partner = { data, ...(await dims(data)) }; } catch (e) { console.warn('partner logo not loaded', e); } }
+    return { logo, sponsors, partner };
 }
 
 // Letter-spaced text, centred (or right-aligned) by hand: jsPDF centres it wrongly when charSpace is used
 function certSpaced(doc, text, x, y, cs, align) {
     const w = doc.getTextWidth(text) + cs * (text.length - 1);
-    doc.text(text, align === 'right' ? x - w : x - w / 2, y, { charSpace: cs });
+    doc.text(text, align === 'right' ? x - w : align === 'left' ? x : x - w / 2, y, { charSpace: cs });
 }
 function certStar(doc, cx, cy, R, r, color) {
     const pts = [];
@@ -1263,6 +1348,13 @@ function certPage(doc, A, W, H, title, name, line1, line2, date, first, parent) 
         doc.text(String(place), cx - 1.2, 172.4, { align: 'center' });
         doc.setFontSize(8); doc.text(['st', 'nd', 'rd'][place - 1], cx + 3.6, 169.4, { align: 'left' });
     } else certStar(doc, cx, 170.6, 7.5, 3.1, CERT_NAVY);
+    // in collaboration with: bottom left (the logo when GB Events sent it, else the name)
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.setTextColor(...CERT_GRAY);
+    certSpaced(doc, 'IN COLLABORATION WITH', 22, 183, 1, 'left');
+    if (A.partner) {
+        const h = 9; let w = h * A.partner.w / A.partner.h, hh = h; if (w > 34) { w = 34; hh = w * A.partner.h / A.partner.w; }
+        try { doc.addImage(A.partner.data, imgFormat(A.partner.data), 22, 185 + (h - hh) / 2, w, hh); } catch (e) { /* skip a broken logo */ }
+    } else { doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...CERT_NAVY); doc.text(COMP_PARTNER.toUpperCase(), 22, 191); }
     // sponsors: small, bottom right
     if (A.sponsors.length) {
         const h = 8.5, maxW = 26, gap = 5;
@@ -1323,6 +1415,49 @@ async function makeCertificates(kind) {
 // ---- sponsor logos: stored in the comp-songs storage bucket (logos/…), listed in comp_events.settings.sponsor_logos ----
 function sponsorLogoList() { return ((((st && st.event && st.event.settings) || {}).sponsor_logos) || []); }
 function sponsorLogoSrc(l) { return l.data || songUrl(l.path); }
+// The logo of the partner (GB Events): one picture, stored like the sponsor logos (settings.partner_logo)
+function partnerLogo() { return (((st && st.event && st.event.settings) || {}).partner_logo) || null; }
+function partnerLogoHtml() {
+    const l = partnerLogo();
+    return `<div style="margin:10px 0 14px; padding:10px 12px; border-radius:12px; border:1px solid var(--line);">
+        <div style="font-weight:800; margin-bottom:4px;">Partner logo: ${esc(COMP_PARTNER)} <span class="faint" style="font-weight:600; font-size:.85em;">(bottom left of every certificate, "in collaboration with")</span></div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            ${l ? `<div style="position:relative; background:#fff; border-radius:8px; padding:6px; height:54px; display:flex; align-items:center;"><img src="${esc(l.data || songUrl(l.path))}" alt="" style="max-height:42px; max-width:140px;"><span title="Remove" onclick="partnerLogoRemove()" style="position:absolute; top:-7px; right:-7px; background:#ff6b68; color:#fff; border-radius:50%; width:20px; height:20px; text-align:center; line-height:20px; cursor:pointer; font-weight:900;">×</span></div>` : `<span class="faint" style="font-size:.88em;">No logo yet: the name ${esc(COMP_PARTNER)} is printed instead.</span>`}
+            <label class="btn small" style="cursor:pointer;">${l ? 'Change the logo' : '+ Add the logo'}<input type="file" accept="image/*" style="display:none;" onchange="partnerLogoAdd(this)"></label>
+            <span id="partnerMsg" class="faint" style="font-size:.85em;"></span></div></div>`;
+}
+window.partnerLogoAdd = async (input) => {
+    const msg = document.getElementById('partnerMsg');
+    try {
+        const f = input.files && input.files[0]; if (!f) return;
+        if (msg) msg.textContent = 'Saving…';
+        const img = await shrinkImage(f, 600);
+        let entry;
+        if (DEMO || !supa) entry = { name: f.name, data: img.data };
+        else {
+            const path = `logos/partner_${Date.now()}.png`;
+            const up = await supa.storage.from('comp-songs').upload(path, img.blob, { contentType: 'image/png' });
+            if (up.error) throw up.error;
+            entry = { name: f.name, path };
+        }
+        const old = partnerLogo();
+        await backend.setSettings({ partner_logo: entry });
+        if (st && st.event) st.event.settings = { ...(st.event.settings || {}), partner_logo: entry };
+        if (old && old.path && supa) supa.storage.from('comp-songs').remove([old.path]).catch(() => {});
+        if (msg) msg.textContent = 'saved ✓';
+        render();
+    } catch (e) { console.error(e); if (msg) msg.textContent = 'Not saved: ' + (e.message || e); }
+    input.value = '';
+};
+window.partnerLogoRemove = async () => {
+    const old = partnerLogo();
+    try {
+        await backend.setSettings({ partner_logo: null });
+        if (st && st.event) st.event.settings = { ...(st.event.settings || {}), partner_logo: null };
+        if (old && old.path && supa) supa.storage.from('comp-songs').remove([old.path]).catch(() => {});
+        render();
+    } catch (e) { alert('Not removed: ' + (e.message || e)); }
+};
 function sponsorLogosHtml() {
     const list = sponsorLogoList();
     return `<div style="margin:10px 0 14px; padding:10px 12px; border-radius:12px; border:1px solid var(--line);">
@@ -1386,12 +1521,33 @@ window.sponsorLogoRemove = async (i) => {
 // ---------------- JUDGE ----------------
 const draft = {};     // slotId -> criteria being edited (survives polls)
 let saveState = '';   // '', 'saving', 'saved', 'locked', 'error'
-// Two tabs: live scoring, and the scores this judge has already given (read-only).
-let judgeTab = ['mine', 'rank'].includes(params.get('tab')) ? params.get('tab') : 'live';
+// Four tabs: Live scoring (the performance on stage), Students (every performance with MY score),
+// Selected (change the numbers of the student picked in the list, any time) and Ranking.
+// ---- A: tabs ----
+let judgeTab = params.get('tab') === 'rank' ? 'rank' : (['students', 'sel', 'mine'].includes(params.get('tab')) ? 'students' : 'live');
+let judgeSel = params.get('sel') ? Number(params.get('sel')) : null;   // (practice links can open a student directly)        // the performance picked in the Students tab (shown in the Selected tab)
+let judgeFilter = '', judgeKind = 'all';
 function judgeTabsHtml() {
-    const b = (k, label) => `<button onclick="CompJudge.tab('${k}')" style="flex:1; padding:10px 6px; border-radius:10px; font-weight:800; font-size:.92em; background:${judgeTab === k ? 'var(--saffron)' : 'var(--card2)'}; color:${judgeTab === k ? '#1b1000' : 'var(--soft)'}; border:1px solid var(--line);">${tr(label)}</button>`;
-    return `<div style="display:flex; gap:8px; margin-bottom:12px;">${b('live', 'Live scoring')}${b('mine', 'My scores')}${b('rank', 'Ranking')}</div>`;
+    const b = (k, label) => `<button onclick="CompJudge.tab('${k}')" style="flex:1; padding:10px 4px; border-radius:10px; font-weight:800; font-size:.86em; background:${judgeTab === k ? 'var(--saffron)' : 'var(--card2)'}; color:${judgeTab === k ? '#1b1000' : 'var(--ink)'}; border:1px solid var(--line);">${tr(label)}</button>`;
+    return `<div style="display:flex; gap:6px; margin-bottom:12px;">${b('live', 'Live scoring')}${b('students', 'Students')}${b('rank', 'Ranking')}</div>`;
 }
+// Who is on stage right now: shown on every tab except Live (which is about that performance anyway).
+function nowBadge() {
+    const cur = current(), live = st.live || {};
+    const dancing = cur && (cur.kind === 'solo' || cur.kind === 'group');
+    const label = !cur ? '' : live.phase === 'changeover' ? tr('GET READY') : live.phase === 'performing' ? tr('NOW DANCING') : cur.kind === 'break' ? tr('Break') : '';
+    const body = !cur ? esc(live.phase === 'results' ? tr('All done. Thank you!') : tr('Waiting to start'))
+        : dancing ? `<b>${esc(cur.code || '')} ${esc(slotTitle(cur))}</b> <span class="faint" style="font-size:.82em;">${esc(slotSub(cur))}</span>` : esc(slotTitle(cur));
+    return `<div onclick="CompJudge.tab('live')" style="cursor:pointer; display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:${dancing ? 'var(--saffron-soft)' : 'var(--card2)'}; border:1px solid ${dancing ? 'var(--saffron)' : 'var(--line)'}; border-radius:12px; padding:8px 12px; margin-bottom:10px;">
+        ${label ? `<span class="badge now">${label}</span>` : ''}${body}</div>`;
+}
+// This judge's own total for a performance (null while not all points are given)
+function myTotal(x) {
+    const keys = x.kind === 'solo' ? S.SOLO_CRITERIA : S.GROUP_CRITERIA;
+    const sc = (st.myScores || {})[x.id] || {};
+    return keys.every((c) => typeof sc[c] === 'number') ? S.r1(keys.reduce((t, c) => t + sc[c], 0)) : null;
+}
+const critOf = (x) => (x.kind === 'solo' ? S.SOLO_CRITERIA.concat(S.SOLO_EXTRA) : S.GROUP_CRITERIA);
 // Who is ahead according to THIS judge's own scores (never other judges').
 function renderJudgeRank() {
     const mine = st.myScores || {};
@@ -1408,9 +1564,9 @@ function renderJudgeRank() {
     };
     const sections = [];
     ['B', 'A'].forEach((cat) => ['solo', 'group'].forEach((kind) => { const b = board(kind, cat); if (b.rows.length) sections.push({ cat, kind, ...b }); }));
-    const key = JSON.stringify(['rank', LANG, sections.map((x) => [x.cat, x.kind, x.rows.map((r) => [r.x.id, r.total])])]);
+    const key = JSON.stringify(['rank', LANG, (current() || {}).id, (st.live || {}).phase, sections.map((x) => [x.cat, x.kind, x.rows.map((r) => [r.x.id, r.total])])]);
     const medal = (p) => ({ 1: '#ffc94d', 2: '#cfd5e8', 3: '#d99a63' }[p] || null);
-    paint(key, `<div class="wrap" style="max-width:680px;">${judgeModeBar()}${judgeTabsHtml()}
+    paint(key, `<div class="wrap" style="max-width:680px;">${judgeModeBar()}${judgeTabsHtml()}${nowBadge()}
         <div class="faint" style="font-size:.82em; margin:0 0 10px;">${tr("Ranked by YOUR scores only. Other judges' scores are not shown.")}</div>
         ${sections.length ? sections.map((sec) => `<div class="card" style="margin-bottom:12px;">
             <div style="font-weight:900; margin-bottom:6px;">${tr(sec.kind === 'solo' ? 'Solo ranking' : 'Group ranking')} · ${tr('Category')} ${sec.cat}</div>
@@ -1421,35 +1577,61 @@ function renderJudgeRank() {
         </div>`).join('') : `<div class="card muted" style="text-align:center;">${tr('Nothing scored yet.')}</div>`}
     </div>`);
 }
-function renderJudgeMine() {
+// ---- B: Students tab (every performance, with MY score) and Selected tab (edit one) ----
+function renderJudgeStudents() {
     const cur = current();
-    const mine = st.myScores || {};
     const sentIds = (st.mySubmitted || []).map(Number);
-    const rows = st.slots.filter((x) => (x.kind === 'solo' || x.kind === 'group') && (mine[x.id] || (draft[x.id] && x.id === (cur && cur.id))))
-        .map((x) => ({ x, sc: (x.id === (cur && cur.id) && draft[x.id]) ? draft[x.id] : mine[x.id] }))
-        .filter((r) => r.sc && Object.keys(r.sc).length)
-        .sort((a, b) => b.x.position - a.x.position);   // latest first
-    const key = JSON.stringify(['mine', LANG, rows.map((r) => [r.x.id, r.sc]), sentIds, cur && cur.id]);
-    paint(key, `<div class="wrap" style="max-width:680px;">${judgeModeBar()}${judgeTabsHtml()}
-        ${rows.length ? rows.map(({ x, sc }) => {
-            const crit = x.kind === 'solo' ? S.SOLO_CRITERIA.concat(S.SOLO_EXTRA) : S.GROUP_CRITERIA;
-            const totalKeys = x.kind === 'solo' ? S.SOLO_CRITERIA : S.GROUP_CRITERIA;
-            const total = S.r1(totalKeys.reduce((t, c) => t + (typeof sc[c] === 'number' ? sc[c] : 0), 0));
-            const state = x.id === (cur && cur.id) && !sentIds.includes(x.id) ? tr('in progress') : sentIds.includes(x.id) ? tr('sent') : tr('not sent');
-            return `<div class="card" style="margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
-                    <div><span class="code">${esc(x.code || '')}</span> <b>${esc(slotTitle(x))}</b></div>
-                    <span class="badge ${sentIds.includes(x.id) ? 'ok' : ''}">${state}</span></div>
-                <div class="muted" style="font-size:.82em; margin:2px 0 8px;">${esc(slotSub(x))}</div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(92px, 1fr)); gap:6px;">
-                    ${crit.map((c) => `<div style="background:var(--bg2); border-radius:8px; padding:6px 8px;"><div class="faint" style="font-size:.7em; font-weight:700;">${esc(tr(CRIT_LABEL[c]))}</div><div style="font-weight:900; font-size:1.1em; color:var(--gold);">${typeof sc[c] === 'number' ? sc[c] : '–'}</div></div>`).join('')}
-                    <div style="background:var(--saffron-soft); border-radius:8px; padding:6px 8px;"><div class="faint" style="font-size:.7em; font-weight:700;">${tr('Total')}</div><div style="font-weight:900; font-size:1.1em;">${total}/${totalKeys.length * 10}</div></div>
-                </div></div>`;
-        }).join('') : `<div class="card muted" style="text-align:center;">${tr('No scores given yet.')}</div>`}
+    const slots = st.slots.filter((x) => x.kind === 'solo' || x.kind === 'group');
+    const openSlot = judgeSel != null ? slots.find((x) => x.id === judgeSel) : null;
+    const dOpen = openSlot && draft[openSlot.id] ? draft[openSlot.id] : null;
+    const key = JSON.stringify(['students', LANG, judgeKind, cur && cur.id, (st.live || {}).phase, judgeSel, dOpen, saveState, sentIds, slots.map((x) => [x.id, x.status, myTotal(x)])]);
+    const chip = (k, label) => `<button onclick="CompJudge.kind('${k}')" style="padding:7px 12px; border-radius:999px; font-weight:800; font-size:.85em; background:${judgeKind === k ? 'var(--saffron)' : 'var(--card2)'}; color:${judgeKind === k ? '#1b1000' : 'var(--ink)'}; border:1px solid var(--line);">${tr(label)}</button>`;
+    const editor = (x) => {
+        if (!draft[x.id]) { draft[x.id] = { ...((st.myScores || {})[x.id] || {}) }; sentLocal[x.id] = sentIds.includes(x.id); }
+        const d = draft[x.id], crit = critOf(x), keys = x.kind === 'solo' ? S.SOLO_CRITERIA : S.GROUP_CRITERIA;
+        const filled = crit.filter((c) => typeof d[c] === 'number').length;
+        const isCur = cur && cur.id === x.id;
+        return `<div style="padding:6px 0 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin:4px 0 8px;"><button class="btn small" onclick="CompJudge.pick(${x.id})">← ${tr('Back to the list')}</button><b style="font-size:1.1em;">${S.r1(keys.reduce((t, c) => t + (typeof d[c] === 'number' ? d[c] : 0), 0))}<span class="faint" style="font-size:.75em;">/${keys.length * 10}</span></b></div>
+            ${critCards(crit, d)}
+            <div class="faint" style="font-size:.86em; text-align:center; margin:2px 0 6px;">${saveState === 'saving' ? tr('Saving…') : saveState === 'error' ? `<span style="color:#ffb3b1; font-weight:700;">${tr('Not saved. Check the internet and tap again.')}</span>` : saveState === 'saved' ? `<span style="color:var(--green); font-weight:700;">${tr('Saved ✓')}</span> ` : ''} ${isCur ? tr('This one is on stage: to call the next participant use the Live scoring tab.') : tr('Changes are saved by themselves. You can change a number any time.')}${filled < crit.length ? ' ' + tr('Fill all {n} to send ({f} of {n} done)', { n: crit.length, f: filled }) : ''}</div>
+            <div style="text-align:center;"><button class="btn small" onclick="CompJudge.pick(${x.id})">✓ ${tr('Done, back to the list')}</button></div></div>`;
+    };
+    const rows = slots.filter((x) => judgeKind === 'all' || x.kind === judgeKind).map((x) => {
+        const isCur = cur && cur.id === x.id;
+        const open = (isCur || x.status === 'done') && x.status !== 'disqualified';
+        const total = myTotal(x), max = (x.kind === 'solo' ? S.SOLO_CRITERIA : S.GROUP_CRITERIA).length * 10;
+        const state = isCur ? `<span class="badge now">${tr('on stage')}</span>` : x.status === 'disqualified' ? '<span class="badge bad">DQ</span>' : x.status === 'done' ? `<span class="badge">${tr('done')}</span>` : `<span class="faint" style="font-size:.78em;">${tr('waiting')}</span>`;
+        const q = [x.code, slotTitle(x), x.kind === 'solo' ? teamName(x.team_id) : '', x.category].join(' ').toLowerCase();
+        const isOpen = judgeSel === x.id && open;
+        return `<div class="j-row" data-q="${esc(q)}" id="jrow${x.id}">
+            <div class="list-row" ${open ? `onclick="CompJudge.pick(${x.id})"` : ''} style="${open ? 'cursor:pointer;' : 'opacity:.5;'} ${isOpen ? 'background:var(--saffron-soft); border-radius:10px; padding-left:8px; padding-right:8px;' : ''}">
+                <span class="code" style="min-width:54px;">${esc(x.code || '')}</span>
+                <div style="flex:1; min-width:0;"><div style="font-weight:800;">${esc(slotTitle(x))}</div><div class="faint" style="font-size:.78em;">${esc(slotSub(x))}</div></div>
+                ${state}
+                <span style="min-width:62px; text-align:right; font-weight:900;">${total === null ? '<span class="faint">–</span>' : `${total}<span class="faint" style="font-weight:600; font-size:.8em;">/${max}</span>`}${sentIds.includes(x.id) ? ' <span style="color:var(--green);">✓</span>' : ''}</span></div>
+            ${isOpen ? editor(x) : ''}</div>`;
+    }).join('');
+    paint(key, `<div class="wrap" style="max-width:680px; overflow-x:hidden;">${judgeModeBar()}${judgeTabsHtml()}${nowBadge()}
+        <div class="faint" style="font-size:.84em; margin:0 0 8px;">${tr('Tap a student to see or change YOUR numbers. You can change them any time, also after the performance.')}</div>
+        <input id="jSearch" type="search" value="${esc(judgeFilter)}" placeholder="${tr('Search a name…')}" oninput="CompJudge.filter(this.value)" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); font:inherit; margin-bottom:8px;">
+        <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">${chip('all', 'All')}${chip('solo', 'Solo')}${chip('group', 'Group round')}</div>
+        <div class="card">${rows || `<div class="muted" style="text-align:center;">${tr('No performances yet.')}</div>`}</div>
     </div>`);
+    CompJudge.filter(judgeFilter);
+}
+function critCards(crit, d) {
+    return crit.map((c) => {
+        const v = d[c];
+        const whole = typeof v === 'number' ? Math.floor(v) : null;
+        const isHalf = typeof v === 'number' && v % 1 !== 0;
+        return `<div class="card crit"><div class="crit-head"><span class="crit-name">${tr(CRIT_LABEL[c])}</span><span class="crit-val">${typeof v === 'number' ? v : '–'}</span></div>
+            <div class="nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button class="${whole === n ? 'on' : ''}" onclick="CompJudge.set('${c}', ${n})">${n}</button>`).join('')}</div>
+            <button class="half ${isHalf ? 'on' : ''}" onclick="CompJudge.half('${c}')" ${whole === null || whole === 10 ? 'disabled' : ''}>+ ½</button></div>`;
+    }).join('');
 }
 function renderJudge() {
-    if (judgeTab === 'mine') { renderJudgeMine(); return; }
+    if (judgeTab === 'students') { renderJudgeStudents(); return; }
     if (judgeTab === 'rank') { renderJudgeRank(); return; }
     const cur = current();
     const live = st.live || {};
@@ -1479,14 +1661,7 @@ function renderJudge() {
             <div class="huge" style="font-size:clamp(26px,7vw,40px); margin:6px 0 2px;">${esc(slotTitle(cur))}</div>
             <div class="muted">${esc(slotSub(cur))}</div>
         </div>
-        ${crit.map((c) => {
-            const v = d[c];
-            const whole = typeof v === 'number' ? Math.floor(v) : null;
-            const isHalf = typeof v === 'number' && v % 1 !== 0;
-            return `<div class="card crit"><div class="crit-head"><span class="crit-name">${tr(CRIT_LABEL[c])}</span><span class="crit-val">${typeof v === 'number' ? v : '–'}</span></div>
-                <div class="nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button class="${whole === n ? 'on' : ''}" onclick="CompJudge.set('${c}', ${n})">${n}</button>`).join('')}</div>
-                <button class="half ${isHalf ? 'on' : ''}" onclick="CompJudge.half('${c}')" ${whole === null || whole === 10 ? 'disabled' : ''}>+ ½</button></div>`;
-        }).join('')}
+        ${critCards(crit, d)}
         <div style="padding:4px 0 30px;">
             ${saveState === 'locked' ? `<div class="card" style="border-color:var(--red); text-align:center; color:#ffb3b1; font-weight:700;">${tr('This performance is closed: the coach already called the next participant.')}</div>`
             : saveState === 'error' ? `<div class="card" style="border-color:var(--red); text-align:center; color:#ffb3b1; font-weight:700;">${tr('Not saved. Check the internet and tap again.')}</div>`
@@ -1513,9 +1688,15 @@ window.CompJudge = {
         location.href = `comp.html?role=${ROLE}&demo=1&preset=live&autonext=1`;
     },
     real() { location.href = 'comp.html'; },
-    // Any change un-sends: the judge presses the button again when sure.
-    set(c, n) { const cur = current(); if (!cur) return; draft[cur.id][c] = n; sentLocal[cur.id] = false; this.queue(cur.id, false); },
-    half(c) { const cur = current(); if (!cur) return; const v = draft[cur.id][c]; if (typeof v !== 'number') return; draft[cur.id][c] = v % 1 ? Math.floor(v) : Math.min(10, Math.floor(v) + 0.5); sentLocal[cur.id] = false; this.queue(cur.id, false); },
+    // A change on the performance on stage un-sends it: the judge presses "Call next participant" again when sure.
+    // A change on an earlier performance is saved at once and stays sent (when every point is filled).
+    targetId() { return judgeTab === 'students' && judgeSel != null ? judgeSel : (current() || {}).id; },
+    set(c, n) { const id = this.targetId(); if (id == null || !draft[id]) return; draft[id][c] = n; this.changed(id); },
+    half(c) { const id = this.targetId(); if (id == null || !draft[id]) return; const v = draft[id][c]; if (typeof v !== 'number') return; draft[id][c] = v % 1 ? Math.floor(v) : Math.min(10, Math.floor(v) + 0.5); this.changed(id); },
+    changed(id) {
+        const isCur = (current() || {}).id === id;
+        if (isCur) { sentLocal[id] = false; this.queue(id, false); } else this.queue(id, 'auto');
+    },
     send() { const cur = current(); if (!cur) return; clearTimeout(saveTimer); this.save(cur.id, true); },
     queue(slotId, submitted) {
         saveState = 'saving'; lastRenderKey = ''; render();
@@ -1524,12 +1705,35 @@ window.CompJudge = {
     },
     async save(slotId, submitted) {
         saveState = 'saving'; lastRenderKey = ''; render();
+        const slot = st.slots.find((x) => x.id === slotId);
+        if (submitted === 'auto') submitted = !!slot && critOf(slot).every((c) => typeof draft[slotId][c] === 'number');
         try {
             const res = await backend.judgeSave(slotId, draft[slotId], submitted);
             saveState = res === 'ok' ? 'saved' : res === 'locked' ? 'locked' : 'error';
-            if (res === 'ok' && submitted) sentLocal[slotId] = true;
+            if (res === 'ok') {
+                sentLocal[slotId] = !!submitted;
+                st.myScores = { ...(st.myScores || {}), [slotId]: { ...draft[slotId] } };
+                const sent = new Set((st.mySubmitted || []).map(Number));
+                if (submitted) sent.add(slotId); else sent.delete(slotId);
+                st.mySubmitted = [...sent];
+            }
         } catch (e) { console.error(e); saveState = 'error'; }
         lastRenderKey = ''; render();
+    },
+    // tap a student: his numbers open right under his row (tap again to close)
+    pick(id) {
+        saveState = '';
+        judgeSel = judgeSel === id ? null : id;
+        if (judgeSel != null && !draft[id]) { draft[id] = { ...((st.myScores || {})[id] || {}) }; sentLocal[id] = (st.mySubmitted || []).map(Number).includes(id); }
+        judgeTab = 'students'; lastRenderKey = ''; render();
+        setTimeout(() => { const el = document.getElementById('jrow' + id); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+    },
+    kind(k) { judgeKind = k; lastRenderKey = ''; render(); },
+    // search: hide the rows that do not match (no repaint, so the keyboard stays open)
+    filter(v) {
+        judgeFilter = String(v || '');
+        const words = judgeFilter.toLowerCase().split(/\s+/).filter(Boolean);
+        document.querySelectorAll('.j-row').forEach((r) => { r.style.display = words.every((w) => (r.dataset.q || '').includes(w)) ? '' : 'none'; });
     },
     // Judge practice (&demo=1&autonext=1) has no coach on the phone: the judge
     // brings the next fake dancer with a button, so they can also practise
@@ -1744,7 +1948,10 @@ function renderAnchor() {
 function renderProjector() {
     const live = st.live || {};
     const cur = current();
-    const title = `<div class="proj-title">${esc(COMP_BRAND)} · ${esc(COMP_NAME)}</div>`;
+    const pl = partnerLogo();
+    // our name stays on top; the partner is smaller, at the bottom right (the centre of the bottom is used by "Next:"), with "in collaboration with"
+    const partnerFoot = `<div style="position:fixed; right:2.6vw; bottom:2.6vh; text-align:right; pointer-events:none;"><div style="font-weight:700; font-size:1.3vh; letter-spacing:4px; color:var(--faint); text-transform:uppercase;">in collaboration with</div>${pl ? `<img src="${esc(pl.data || songUrl(pl.path) || '')}" alt="${esc(COMP_PARTNER)}" style="height:6vh; max-width:28vw; margin-top:.6vh; object-fit:contain;">` : `<div style="font-weight:800; font-size:2.4vh; letter-spacing:3px; color:#cfd5e8; margin-top:.4vh;">${esc(COMP_PARTNER)}</div>`}</div>`;
+    const title = `<div class="proj-title">${esc(COMP_BRAND)} · ${esc(COMP_NAME)}</div>${partnerFoot}`;
     if (live.revealed) {
         const sc = revealScreen(live.revealed, live.revealed.step != null ? live.revealed.step : (params.get('cat') === 'A' ? 2 : 0));
         const visible = new Set(sc.positions.slice(0, sc.shown));
@@ -1776,35 +1983,68 @@ function renderProjector() {
 // ---------------- DOOR ----------------
 function renderDoor() {
     const live = st.live || {};
-    const key = JSON.stringify([live.door_cash, live.door_free, live.door_students, live.door_coupons, doorCoupon]);
+    const key = JSON.stringify([live.door_cash, live.door_free, live.door_students, live.door_coupons, doorFamily, st.guests, st.walkins, (st.participants || []).length]);
     const total = (live.door_cash || 0) + (live.door_free || 0) + (live.door_students || 0) + (live.door_coupons || 0);
-    const cp = doorCoupon;
-    const verdict = !cp ? '' : cp.status === 'ok'
-        ? `<div style="border:2px solid var(--green); background:var(--green-soft); border-radius:12px; padding:12px; margin-top:10px; text-align:center;">
-            <div style="font-size:1.6em; font-weight:900; color:var(--green);">${cp.let_in ? '✓ Let in' : '✓ Valid coupon'}</div>
-            <div style="font-weight:800; font-size:1.15em;">${esc(cp.guest)}</div><div class="muted">invited by ${esc(cp.student)}${cp.parent ? ` · parent: <b>${esc(cp.parent)}</b>` : ''}</div>
-            ${cp.let_in ? '<div class="muted" style="margin-top:4px;">Give a wristband.</div>' : `<button class="btn go" style="width:100%; margin-top:10px;" onclick="CompDoor.letIn()">Let in + wristband</button>`}</div>`
-        : cp.status === 'used'
-            ? `<div style="border:2px solid var(--red); background:var(--red-soft); border-radius:12px; padding:12px; margin-top:10px; text-align:center;"><div style="font-size:1.4em; font-weight:900; color:var(--red);">✗ Already used</div><div class="muted">${esc(cp.guest)}${cp.parent ? ' · parent: ' + esc(cp.parent) : ''} · invited by ${esc(cp.student)}</div></div>`
-            : `<div style="border:2px solid var(--red); background:var(--red-soft); border-radius:12px; padding:12px; margin-top:10px; text-align:center;"><div style="font-size:1.4em; font-weight:900; color:var(--red);">✗ Code not found</div><div class="muted">Check the letters. Or take €${DOOR_PRICE}.</div></div>`;
+    const fam = doorFamily;
+    const inCount = fam && fam.status === 'ok' ? fam.guests.filter((g) => g.in).length : 0;
+    const verdict = !fam ? '' : fam.status === 'ok'
+        ? `<div style="border:2px solid var(--green); background:var(--green-soft); border-radius:12px; padding:12px; margin-top:10px;">
+            <div style="text-align:center;"><div style="font-size:1.4em; font-weight:900; color:var(--green);">✓ Family of ${esc(fam.student)}</div>
+            ${fam.parent ? `<div class="muted">parent: <b>${esc(fam.parent)}</b></div>` : ''}
+            <div style="font-weight:800; margin-top:4px;">${inCount} of ${fam.guests.length} guests in</div></div>
+            <div style="margin-top:8px;">${fam.guests.map((g) => `<div style="display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line);">
+                <div style="flex:1; min-width:0; font-weight:800; ${g.in ? 'opacity:.6;' : ''}">${esc(g.name)}</div>
+                ${g.in ? `<span style="color:var(--green); font-weight:900;">✓ in</span><button class="btn small" onclick="CompDoor.guest(${g.id}, false)">Undo</button>`
+                    : `<button class="btn go" style="min-width:110px;" onclick="CompDoor.guest(${g.id}, true)">Let in</button>`}</div>`).join('') || '<div class="muted">No guests added yet.</div>'}</div>
+            <div style="display:flex; gap:8px; margin-top:10px;">${inCount < fam.guests.length ? `<button class="btn primary" style="flex:1;" onclick="CompDoor.allIn()">Let everybody in</button>` : '<div class="muted" style="flex:1; align-self:center;">Everybody is in.</div>'}
+                <button class="btn" onclick="CompDoor.done()">Done</button></div>
+            ${inCount < fam.guests.length ? '<div class="faint" style="font-size:.82em; margin-top:6px;">The others can come later: scan the same QR again and tick them then.</div>' : ''}</div>`
+        : `<div style="border:2px solid var(--red); background:var(--red-soft); border-radius:12px; padding:12px; margin-top:10px; text-align:center;"><div style="font-size:1.4em; font-weight:900; color:var(--red);">✗ Code not found</div><div class="muted">Check the letters. Entry is free anyway: count the person below.</div></div>`;
     paint(key, `<div class="wrap" style="max-width:560px;">
-        <div class="card" style="text-align:center; margin-bottom:14px;"><div class="faint" style="font-weight:800; font-size:.85em;">CASH IN THE BOX</div>
-            <div style="font-size:3.4em; font-weight:900; color:var(--gold);">€${(live.door_cash || 0) * DOOR_PRICE}</div>
-            <div class="muted">${total} people in · give everyone a wristband</div></div>
-        <div class="card" style="margin-bottom:14px;"><div style="font-weight:800; margin-bottom:6px;">Guest with a coupon (free)</div>
-            <div style="display:flex; gap:8px;"><input id="couponCode" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="flex:1; min-width:0; text-transform:uppercase; letter-spacing:4px; font-weight:800; font-size:1.3em; text-align:center; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--bg2); color:var(--ink);" onkeydown="if (event.key === 'Enter') CompDoor.check()">
+        <div class="card" style="text-align:center; margin-bottom:14px;"><div class="faint" style="font-weight:800; font-size:.85em;">PEOPLE IN · ENTRY IS FREE</div>
+            <div style="font-size:3.4em; font-weight:900; color:var(--gold);">${total}</div>
+            <div class="muted">nobody pays · the QR code is enough</div></div>
+        ${guestsCardHtml()}
+        <div class="card" style="margin-bottom:14px;"><div style="font-weight:800; margin-bottom:6px;">Guest with a code or QR (free)</div>
+            <button class="btn go" style="width:100%; margin-bottom:10px;" onclick="CompDoor.scan()">📷 Scan the QR code</button>
+            <div style="display:flex; gap:8px;"><input id="couponCode" maxlength="8" value="${esc(doorTyped)}" oninput="doorTyped = this.value" onkeydown="if (event.key === 'Enter') CompDoor.check()" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="flex:1; min-width:0; text-transform:uppercase; letter-spacing:4px; font-weight:800; font-size:1.3em; text-align:center; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--bg2); color:var(--ink);" onkeydown="if (event.key === 'Enter') CompDoor.check()">
                 <button class="btn primary" onclick="CompDoor.check()">Check</button></div>${verdict}
-            <div class="faint" style="font-size:.82em; margin-top:6px;">Coupons let in ${live.door_coupons || 0} so far.</div></div>
-        <div class="card" style="margin-bottom:14px;"><div style="font-weight:800; margin-bottom:10px;">Paid €${DOOR_PRICE}</div>
-            <div class="counter"><button class="btn" onclick="CompDoor.add('cash', -1)">−1</button><div class="n">${live.door_cash || 0}</div><button class="btn primary" onclick="CompDoor.add('cash', 1)">+1</button></div></div>
+            <div class="faint" style="font-size:.82em; margin-top:6px;">Guests with a code let in so far: ${live.door_coupons || 0}.</div></div>
+        <div class="card" style="margin-bottom:14px;"><div style="font-weight:800; margin-bottom:4px;">New guest, no code (free): ${(st.walkins || []).length}</div>
+            <div class="faint" style="font-size:.84em; margin-bottom:8px;">Write the name first, then let them in. Who are they here for?</div>
+            <div style="display:flex; gap:8px; margin-bottom:8px;"><input id="wkName" placeholder="Name" maxlength="40" autocomplete="off" value="${esc(walkinDraft.name)}" oninput="walkinDraft.name = this.value" style="flex:1; min-width:0; padding:11px; border-radius:10px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); font:inherit;">
+                <input id="wkSurname" placeholder="Surname" maxlength="40" autocomplete="off" value="${esc(walkinDraft.surname)}" oninput="walkinDraft.surname = this.value" style="flex:1; min-width:0; padding:11px; border-radius:10px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); font:inherit;"></div>
+            <input id="wkFor" list="wkParticipants" placeholder="Participant or inviter name (choose or type)" maxlength="80" autocomplete="off" value="${esc(walkinDraft.forName)}" oninput="walkinDraft.forName = this.value" style="width:100%; box-sizing:border-box; padding:11px; border-radius:10px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); font:inherit; margin-bottom:8px;">
+            <datalist id="wkParticipants"><option value="${WALKIN_OTHER}">${(st.participants || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;"><button class="btn small" onclick="CompDoor.otherGuest()">Other guest: not for anyone</button><span class="faint" style="font-size:.8em;">no participant or inviter</span></div>
+            <button class="btn go" style="width:100%;" onclick="CompDoor.addWalkin()">Add the name and let in</button>
+            <div class="faint" id="wkErr" style="color:#ffb3b1; font-size:.85em; margin-top:6px;"></div>
+            ${(st.walkins || []).length ? `<div style="margin-top:8px; max-height:220px; overflow:auto;">${st.walkins.slice().reverse().map((w) => `<div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--line);"><div style="flex:1; min-width:0;"><b>${esc(w.name)}</b><div class="faint" style="font-size:.8em;">for ${esc(w.for || '')}</div></div><button class="btn small" onclick="CompDoor.removeWalkin(${w.id})">Undo</button></div>`).join('')}</div>` : ''}</div>
         <div class="card" style="margin-bottom:14px;"><div style="font-weight:800; margin-bottom:10px;">Studio students (free)</div>
             <div class="counter"><button class="btn" onclick="CompDoor.add('student', -1)">−1</button><div class="n">${live.door_students || 0}</div><button class="btn go" onclick="CompDoor.add('student', 1)">+1</button></div></div>
         <div class="card"><div style="font-weight:800; margin-bottom:10px;">Under 6 (free)</div>
             <div class="counter"><button class="btn" onclick="CompDoor.add('free', -1)">−1</button><div class="n">${live.door_free || 0}</div><button class="btn go" onclick="CompDoor.add('free', 1)">+1</button></div></div>
-        <p class="faint" style="text-align:center; font-size:.85em;">Free: dancers, all studio students, children under 6, guests with a coupon. Everyone else pays €${DOOR_PRICE}.</p>
+        <p class="faint" style="text-align:center; font-size:.85em;">Entry is free for everyone. Guests with a code are checked above. A guest without a code is always written by name first. No money is taken at the door.</p>
     </div>`);
 }
-let doorCoupon = null;   // last coupon answer shown on the Door screen
+// Guests with a code: invited, came in, still to come (and the 250 guest seats)
+function guestsCardHtml() {
+    const g = st.guests;
+    if (!g) return '';
+    const left = Math.max(0, g.invited - g.came);
+    const expected = (g.participants || 0) + g.invited;
+    return `<div class="card" style="margin-bottom:14px;"><div class="faint" style="font-weight:800; font-size:.85em;">GUESTS WITH A CODE</div>
+        <div style="display:flex; gap:22px; margin-top:6px; flex-wrap:wrap;">
+            <div><div style="font-size:2em; font-weight:900; color:var(--green);">${g.came}</div><div class="faint" style="font-size:.82em;">came in</div></div>
+            <div><div style="font-size:2em; font-weight:900; color:var(--gold);">${left}</div><div class="faint" style="font-size:.82em;">still to come</div></div>
+            <div><div style="font-size:2em; font-weight:900;">${g.invited}</div><div class="faint" style="font-size:.82em;">invited</div></div></div>
+        ${g.capacity ? `<div class="faint" style="font-size:.8em; margin-top:6px;">Guest seats: ${g.invited} of ${g.capacity} invited (dancers and helpers need no seat)</div>` : ''}</div>`;
+}
+const WALKIN_OTHER = 'Other (not for anyone)';   // a guest who does not belong to a participant or an inviter
+let walkinDraft = { name: '', surname: '', forName: '' };   // kept while the screen is redrawn
+let doorTyped = '';    // what is typed in the code box (kept when the screen is redrawn)
+let doorFamily = null;   // the family shown on the Door screen (guests with their tick)
+let scanStop = null;
 window.CompDoor = {
     async add(kind, delta) {
         if (delta < 0 && !confirm('Remove one?')) return;
@@ -1812,20 +2052,87 @@ window.CompDoor = {
         lastRenderKey = ''; await refresh();
     },
     async check() {
-        const code = (document.getElementById('couponCode').value || '').trim();
+        const code = (document.getElementById('couponCode').value || '').trim().toUpperCase();
         if (!code) return;
-        try { doorCoupon = await backend.coupon(code, false); } catch (e) { alert('Cannot check: ' + (e.message || e)); return; }
-        doorCode = code; lastRenderKey = ''; render();
-        const i = document.getElementById('couponCode'); if (i) i.value = code.toUpperCase();
+        try { doorFamily = await backend.family(code); } catch (e) { alert('Cannot check: ' + (e.message || e)); return; }
+        doorCode = code; doorTyped = code; lastRenderKey = ''; render();
+        const i = document.getElementById('couponCode'); if (i) i.value = code;
     },
-    async letIn() {
-        if (!doorCode) return;
-        try { doorCoupon = await backend.coupon(doorCode, true); } catch (e) { alert('Not saved: ' + (e.message || e)); return; }
+    otherGuest() { walkinDraft.forName = WALKIN_OTHER; lastRenderKey = ''; render(); },
+    async addWalkin() {
+        const n = (walkinDraft.name || '').trim(), sn = (walkinDraft.surname || '').trim(), f = (walkinDraft.forName || '').trim();
+        const err = (m) => { const el = document.getElementById('wkErr'); if (el) el.textContent = m; };
+        if (n.length < 2) { err('Write the guest name first.'); return; }
+        if (sn.length < 2) { err('Write the guest surname.'); return; }
+        if (f.length < 2) { err('Write who the guest is here for, or press Other guest: not for anyone.'); return; }
+        try { const r = await backend.walkin(n, sn, f); if (r.status !== 'ok') { err(r.status === 'bad_for' ? 'Write who the guest is here for.' : 'Check the name and surname.'); return; } } catch (e) { err('Not saved: ' + (e.message || e)); return; }
+        walkinDraft = { name: '', surname: '', forName: '' };
         lastRenderKey = ''; await refresh();
-        setTimeout(() => { doorCoupon = null; doorCode = ''; lastRenderKey = ''; render(); }, 4000);
-    }
+    },
+    async removeWalkin(id) {
+        if (!confirm('Remove this guest from the list?')) return;
+        try { await backend.walkinRemove(id); } catch (e) { alert('Not removed: ' + (e.message || e)); return; }
+        lastRenderKey = ''; await refresh();
+    },
+    async reload() { try { doorFamily = await backend.family(doorCode); } catch (e) { /* keep what is shown */ } lastRenderKey = ''; await refresh(); },
+    async guest(id, flag) {
+        try { await backend.guestIn(id, flag); } catch (e) { alert('Not saved: ' + (e.message || e)); return; }
+        await this.reload();
+    },
+    async allIn() {
+        if (!doorFamily || doorFamily.status !== 'ok') return;
+        try { for (const g of doorFamily.guests.filter((x) => !x.in)) await backend.guestIn(g.id, true); } catch (e) { alert('Not saved: ' + (e.message || e)); }
+        await this.reload();
+    },
+    done() { doorFamily = null; doorCode = ''; doorTyped = ''; lastRenderKey = ''; render(); },
+    // Camera scanner: the BarcodeDetector of the phone when it has one, else jsQR (loaded the first time)
+    async scan() {
+        if (scanStop) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert('This phone cannot open the camera here. Type the code.'); return; }
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed; inset:0; z-index:9999; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;';
+        box.innerHTML = '<video playsinline muted style="width:100%; max-width:520px; max-height:70vh; background:#000;"></video><div style="color:#fff; font-weight:700;">Point the camera at the guest\'s QR code</div><button class="btn" id="scanClose" style="min-width:160px;">Close</button>';
+        document.body.appendChild(box);
+        const video = box.querySelector('video');
+        let stream = null, timer = null, closed = false;
+        const stop = () => { closed = true; clearInterval(timer); if (stream) stream.getTracks().forEach((t) => t.stop()); box.remove(); scanStop = null; };
+        scanStop = stop;
+        box.querySelector('#scanClose').onclick = stop;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+            video.srcObject = stream; await video.play();
+        } catch (e) { stop(); alert('The camera was not allowed. Type the code instead.'); return; }
+        const found = (txt) => {
+            if (closed || !txt) return;
+            let code = String(txt).trim();
+            try { const u = new URL(code); code = u.searchParams.get('c') || code; } catch (e) { /* the QR holds the code itself */ }
+            code = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+            if (!code) return;
+            stop();
+            const i = document.getElementById('couponCode'); if (i) i.value = code;
+            CompDoor.check();
+        };
+        if ('BarcodeDetector' in window) {
+            const det = new BarcodeDetector({ formats: ['qr_code'] });
+            timer = setInterval(async () => { try { const r = await det.detect(video); if (r && r[0]) found(r[0].rawValue); } catch (e) { /* next frame */ } }, 250);
+        } else {
+            if (!window.jsQR) {
+                await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }).catch(() => { stop(); alert('The scanner could not load (internet?). Type the code.'); });
+                if (closed) return;
+            }
+            const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+            timer = setInterval(() => {
+                if (!video.videoWidth) return;
+                cv.width = video.videoWidth; cv.height = video.videoHeight; cx.drawImage(video, 0, 0);
+                const img = cx.getImageData(0, 0, cv.width, cv.height);
+                const r = window.jsQR && window.jsQR(img.data, img.width, img.height);
+                if (r && r.data) found(r.data);
+            }, 250);
+        }
+    },
 };
 let doorCode = '';
+if (DEMO && ROLE === 'door' && params.get('code')) setTimeout(async () => { try { doorCode = params.get('code').toUpperCase(); doorFamily = await backend.family(doorCode); lastRenderKey = ''; render(); } catch (e) { /* practice only */ } }, 800);
 
 // ---------------------------------------------------------------- start
 if (!DEMO && !supa) messageScreen('Cannot connect', 'Check the internet and reload.');

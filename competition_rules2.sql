@@ -3,7 +3,7 @@
 -- AFTER the other competition*.sql files. Safe to re-run.
 --
 -- 1. Song length, the same for every category (A and B):
---      solo  2:30 to 3:30 (150 - 210 s)    group  4:00 to 5:00 (240 - 300 s)
+--      solo  3:00 to 4:00 (165 - 255 s with a 15 s buffer, changed 2026-12-02 in competition_lengths.sql)    group  4:00 to 5:00 (225 - 315 s with the buffer)
 -- 2. Registration has three independent ticks: Solo, Group, Extra activity
 --    (non-competitive). One fee for the person, however many are ticked.
 --      comp_entries.do_solo / do_group / do_activity
@@ -21,7 +21,7 @@ returns numeric[]
 language sql
 stable
 as $$
-    select case when p_kind = 'solo' then array[150, 210]::numeric[] else array[240, 300]::numeric[] end;
+    select case when p_kind = 'solo' then array[165, 255]::numeric[] else array[225, 315]::numeric[] end;
 $$;
 
 -- ===== 2. the three ticks ==================================================
