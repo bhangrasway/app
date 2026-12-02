@@ -80,7 +80,7 @@ function renderTeamBoard() {
     const inCat = people.filter((e) => e.category === cat);
     const noCat = people.filter((e) => !e.category);
     const q = compBoardSearch.trim().toLowerCase();
-    const pool = inCat.filter((e) => !e.team_id && (!q || compBoardName(e).toLowerCase().includes(q)))
+    const pool = inCat.filter((e) => !e.team_id && (!q || (compBoardName(e) + ' ' + ((compStudent(e.student_id) || {}).parentName || '')).toLowerCase().includes(q)))
         .sort((a, b) => compBoardName(a).localeCompare(compBoardName(b)));
     const count = (c) => people.filter((e) => e.category === c).length;
 
@@ -242,9 +242,9 @@ function compBoardAddList() {
     if (!sel) return;
     const term = (document.getElementById('cbAddSearch').value || '').toLowerCase();
     const taken = new Set(compEntries.filter((e) => !e.withdrawn).map((e) => e.student_id));
-    const list = students.filter((s) => !taken.has(s.id) && (term ? s.name.toLowerCase().includes(term) : isStudentActive(s)))
+    const list = students.filter((s) => !taken.has(s.id) && (term ? (s.name + ' ' + (s.parentName || '')).toLowerCase().includes(term) : isStudentActive(s)))
         .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 200);
-    sel.innerHTML = list.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('') || '<option value="">No students</option>';
+    sel.innerHTML = list.map((s) => `<option value="${s.id}">${escapeHtml(studentLabel(s))}</option>`).join('') || '<option value="">No students</option>';
 }
 async function compBoardAdd() {
     const id = Number(document.getElementById('cbAddSelect').value);

@@ -22,7 +22,7 @@
     try { if (!localStorage.getItem('bs_lang')) localStorage.setItem('bs_lang', 'it'); } catch {}
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="i18n.js?v=44"></script>
+<script src="i18n.js?v=46"></script>
 <script src="anagrafica.js?v=3"></script>
 <script src="pdfview.js?v=2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -489,7 +489,7 @@ input, select, textarea{ font-family:inherit; font-size:0.92em; }
                     <button class="link-btn" id="attnLocRetryBtn"></button>
                 </div>
                 <div id="attnReady" class="hidden">
-                    <button class="btn btn-primary btn-block" id="attnConfirmBtnLabel" onclick="handleAttnConfirm()"></button>
+                    <button class="btn btn-primary btn-block" id="attnConfirmBtnLabel" onclick="attnPress()"></button>
                     <p id="attnWhoHint" class="hidden" style="text-align:center; color:var(--ink-soft); font-size:0.85em; margin:10px 0 0;"></p>
                 </div>
                 <div id="attnResult" class="hidden">
@@ -2001,6 +2001,17 @@ async function initAttendance() {
         showAttn('attnClosed');
         return;
     }
+    // A break (checkin_breaks.sql): no self check-in, nothing is marked automatically.
+    const todayIso = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    const { data: breaks } = await supabaseClient.from('checkin_breaks').select('from_date, to_date').lte('from_date', todayIso).gte('to_date', todayIso).limit(1);
+    if (breaks && breaks.length) {
+        const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+        attnClosedMsg = t('attn_break', { from: dm(breaks[0].from_date), to: dm(breaks[0].to_date) });
+        document.getElementById('attnClosedMessage').textContent = attnClosedMsg;
+        document.getElementById('attnNotifyFromClosedBtnLabel').classList.add('hidden');
+        showAttn('attnClosed');
+        return;
+    }
     const now = new Date();
     const day = now.getDay();
     const hhmmss = now.toTimeString().slice(0, 8);
@@ -2029,10 +2040,53 @@ async function initAttendance() {
     // the location only now. If the phone hasn't allowed it yet, first our own
     // friendly explanation; the phone's popup comes only after their tap.
     switchTab('attendance');
-    const perm = await geoPermissionState();
-    if (perm === 'granted' || perm === 'remembered') { await attnCheckLocation(); return; }
-    if (perm === 'denied') { attnLocStatus = 'unknown'; renderAttnLocBlock(); showAttn('attnTooFar'); return; }
-    showAttn('attnLocAsk');
+    attnShowStart();
+}
+// Nothing is marked by itself any more. When check-in is open the student sees:
+//  - a tick if already present today, or if the request was already sent today;
+//  - otherwise the button «Mark your attendance» (attnPress): with the location
+//    on and at the studio it marks the attendance, otherwise it offers to send ONE request.
+function attnTodayIso() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function attnFlagGet(id) { try { return localStorage.getItem('bs_attn:' + id + ':' + attnTodayIso()); } catch (e) { return null; } }
+function attnFlagSet(id, v) { try { localStorage.setItem('bs_attn:' + id + ':' + attnTodayIso(), v); } catch (e) {} }
+function attnButtonLabel() {
+    return householdMembers.length > 1 && selectedMember ? t('mv2_attn_confirm') + ' · ' + maskName(selectedMember.name) : t('mv2_attn_confirm');
+}
+function attnShowStart() {
+    const name = maskName(selectedMember.name);
+    const today = attnTodayIso();
+    const presentToday = ((lastReport && lastReport.attendance) || []).some((a) => a.ispresent && String(a.attendancedate).slice(0, 10) === today);
+    const flag = attnFlagGet(selectedMember.id);
+    if (presentToday || flag === 'in') { showAttnResult('✓', 'Already checked in', `You're all set, ${name}.`); return; }
+    if (flag === 'req') { showAttnResult('✓', 'Request sent', `We'll mark you present manually, ${name}.`, false); return; }
+    const hint = document.getElementById('attnWhoHint');
+    if (householdMembers.length > 1) { hint.textContent = t('attn_not_this_child').replace('{name}', name); hint.classList.remove('hidden'); }
+    else hint.classList.add('hidden');
+    const btn = document.getElementById('attnConfirmBtnLabel');
+    btn.disabled = false; btn.textContent = attnButtonLabel();
+    document.getElementById('branchLine').textContent = 'Check-in is open';
+    showAttn('attnReady');
+}
+// The button: asks the phone for the location (the tap is what allows the popup).
+async function attnPress() {
+    const btn = document.getElementById('attnConfirmBtnLabel');
+    const fromReady = !document.getElementById('attnReady').classList.contains('hidden');
+    if (fromReady) { btn.disabled = true; btn.textContent = 'Checking…'; } else showAttn('attnLoading');
+    const status = await confirmBranchSilently();
+    renderLocInfoCard();
+    if (status === 'confirmed') {
+        showAttn('attnReady');
+        await handleAttnConfirm();
+        return;
+    }
+    // location off / not shared / not at the studio: the student can send one request instead
+    btn.disabled = false; btn.textContent = attnButtonLabel();
+    attnLocStatus = status;
+    renderAttnLocBlock();
+    showAttn('attnTooFar');
 }
 // 'granted' | 'denied' | 'prompt' (not asked yet / phone asks each time) |
 // 'remembered' (the phone still says "ask", but it was allowed here before —
@@ -2147,8 +2201,9 @@ async function handleAttnConfirm() {
     const { data: status, error } = await supabaseClient.rpc('checkin_self_by_phone', {
         p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode
     });
-    btn.disabled = false; btn.textContent = 'Confirm Check-In';
+    btn.disabled = false; btn.textContent = attnButtonLabel();
     if (error) { document.getElementById('attnError').textContent = 'Something went wrong.'; return; }
+    if (status === 'checked_in' || status === 'already') attnFlagSet(selectedMember.id, 'in');
     if (status === 'checked_in') {
         showAttnResult('✓', 'Checked in!', `See you in class, ${maskName(selectedMember.name)}.`);
     } else if (status === 'already') {
@@ -2164,18 +2219,19 @@ async function submitAttnNotify(reason) {
         p_student_id: selectedMember.id, p_phone: enteredPhone, p_reason: reason, p_passcode: enteredPasscode
     });
     if (error) { showAttnResult('!', 'Could not send', 'Please try again or ask your instructor.'); return; }
-    if (status === 'already') { showAttnResult('✓', 'Already marked', `You're already marked present, ${maskName(selectedMember.name)}.`); return; }
+    if (status === 'already') { attnFlagSet(selectedMember.id, 'in'); showAttnResult('✓', 'Already marked', `You're already marked present, ${maskName(selectedMember.name)}.`); return; }
     if (status !== 'sent') { showAttnResult('!', 'Could not send', 'Please try again or ask your instructor.'); return; }
-    showAttnResult('✉', 'Instructor notified', `We'll mark you present manually, ${maskName(selectedMember.name)}.`);
+    attnFlagSet(selectedMember.id, 'req');
+    showAttnResult('✓', 'Request sent', `We'll mark you present manually, ${maskName(selectedMember.name)}.`, false);
 }
-function showAttnResult(iconChar, title, sub) {
+function showAttnResult(iconChar, title, sub, offerSiblings) {
     document.getElementById('attnResultIcon').textContent = iconChar;
     document.getElementById('attnResultTitle').textContent = title;
     document.getElementById('attnResultSub').textContent = sub;
     // Siblings on this phone: after one check-in, offer the others (one tap opens
     // that child, whose own «Confirm Check-In · name» button then appears).
     const box = document.getElementById('attnSiblingsToo');
-    const others = iconChar === '✓' ? householdMembers.filter((m) => selectedMember && m.id !== selectedMember.id) : [];
+    const others = iconChar === '✓' && offerSiblings !== false ? householdMembers.filter((m) => selectedMember && m.id !== selectedMember.id) : [];
     box.innerHTML = '';
     others.forEach((m) => {
         const b = document.createElement('button');
@@ -2192,7 +2248,7 @@ function showAttnResult(iconChar, title, sub) {
 }
 document.getElementById('attnNotifyFromClosedBtnLabel').addEventListener('click', () => submitAttnNotify('Check-in window closed on their device'));
 document.getElementById('attnNotifyFromTooFarBtnLabel').addEventListener('click', () => submitAttnNotify(attnLocStatus === 'unknown' ? 'Device did not share its location' : 'Device location was far from the studio'));
-document.getElementById('attnLocRetryBtn').addEventListener('click', initAttendance);
+document.getElementById('attnLocRetryBtn').addEventListener('click', attnPress);
 
 // ===== Perform tab =====
 const DRESS_COLOR_HEX = { red: '#e74c3c', green: '#27ae60', purple: '#8e44ad', orange: '#e67e22', sky_blue: '#3498db', royal_blue: '#2563eb', olive: '#6b8e23', pink: '#ec4899', red_boys: '#e74c3c', sky_blue_boys: '#3498db', yellow_boys: '#f1c40f', yellow_boy_kid: '#f1c40f', green_boy_kid: '#27ae60' };

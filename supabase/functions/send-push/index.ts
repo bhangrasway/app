@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     // Admin's «Send me a sample»: one filled-in example to the admin's own devices.
     if (input.to === 'auto-preview') {
         if (!isAdmin) return json({ error: 'Not allowed' }, 403);
-        return json(await autoPreview(admin, input.kind === 'birthday' ? 'birthday' : input.kind === 'checkin' ? 'checkin' : 'reminder', Number(input.batch_id) || null));
+        return json(await autoPreview(admin, input.kind === 'tax_reminder' ? 'tax_reminder' : input.kind === 'admin_birthday' ? 'admin_birthday' : input.kind === 'birthday' ? 'birthday' : input.kind === 'checkin' ? 'checkin' : 'reminder', Number(input.batch_id) || null));
     }
 
     const title = String(input.title ?? '').trim().slice(0, 80);
@@ -253,22 +253,62 @@ async function runAuto(db: Db) {
     const now = romeNow();
     const { data: st } = await db.from('push_auto_settings').select('*').eq('id', 1).maybeSingle();
     if (!st) return { ok: true, note: 'push_auto.sql not run' };
-    const out: Record<string, number> = { reminders: 0, birthdays: 0, checkins: 0, sent: 0 };
-    if (!st.reminders_enabled && !st.birthday_enabled && !st.checkin_enabled) return { ok: true, ...out, checkins: 0 };
+    const out: Record<string, number> = { reminders: 0, birthdays: 0, checkins: 0, adminBirthdays: 0, sent: 0 };
+    if (!st.reminders_enabled && !st.birthday_enabled && !st.checkin_enabled && !st.admin_birthday_enabled && !st.tax_reminders_enabled) return { ok: true, ...out, checkins: 0 };
     const { data: studentRows } = await db.from('students').select('*');
     const students = (studentRows ?? []) as Record<string, unknown>[];
     const { data: subRows } = await db.from('push_subscriptions').select('endpoint, p256dh, auth, student_id');
     const subsOf = new Map<number, Sub[]>();
     (subRows ?? []).forEach((s: Sub) => { const k = Number(s.student_id); if (!subsOf.has(k)) subsOf.set(k, []); subsOf.get(k)!.push(s); });
-    if (!subsOf.size) return { ok: true, ...out };
     const active = await activeStudentIds(db, students);
     const already = async (kind: string, ref: string, forDate: string) => {
         const { data } = await db.from('push_auto_log').select('kind').eq('kind', kind).eq('ref', ref).eq('for_date', forDate).limit(1);
         return !!(data && data.length);
     };
 
+    // ----- the ADMIN's own birthday list: one push a day to the admin devices, from the set time.
+    // Every student counts, also the inactive ones (no phone/subscription needed). -----
+    if (st.admin_birthday_enabled && now.time >= hhmm(String(st.admin_birthday_time || '08:00'))) {
+        const md = now.date.slice(5);
+        const y = Number(now.date.slice(0, 4));
+        const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+        // Everybody counts, active or not (inactive ones are marked). A 29 Feb birthday is celebrated on 28 Feb in a normal year.
+        const names = students.filter((s) => {
+            const bmd = birthMonthDay(String(s.codiceFiscale ?? s.codice_fiscale ?? s.codicefiscale ?? ''));
+            return bmd === md || (md === '02-28' && !leap && bmd === '02-29');
+        }).map((s) => String(s.name || '').trim() + (active.has(Number(s.id)) ? '' : ' (inactive)')).filter((n) => n.trim() !== '(inactive)');
+        if (names.length && !(await already('admin_birthday', 'all', now.date))) {
+            const { data: adminSubs } = await db.from('admin_push_subscriptions').select('endpoint, p256dh, auth');
+            const sent = adminSubs?.length ? await sendTo(db, adminSubs, names.length === 1 ? '🎂 Birthday today' : `🎂 ${names.length} birthdays today`, names.join(', '), 'admin_push_subscriptions') : 0;
+            await db.from('push_auto_log').insert({ kind: 'admin_birthday', ref: 'all', for_date: now.date, sent });
+            out.adminBirthdays++; out.sent += sent;
+        }
+    }
+
+    // ----- tax deadlines (admin_reminders, kept up to date by the Taxes tab): 7 days and 1 day before.
+    // Each step goes out once per deadline; if the app was not opened for a while the closest step still fires. -----
+    if (st.tax_reminders_enabled && now.time >= hhmm(String(st.tax_reminder_time || '09:00'))) {
+        const { data: rems } = await db.from('admin_reminders').select('*').eq('active', true).gte('due_date', now.date);
+        for (const r of (rems ?? []) as Record<string, unknown>[]) {
+            const days = Math.round((Date.parse(String(r.due_date)) - Date.parse(now.date)) / 86400000);
+            const step = days <= 1 ? 1 : days <= 7 ? 7 : 0;
+            if (!step || await already('admin_reminder', `${r.key}:${step}`, String(r.due_date))) continue;
+            const { data: adminSubs } = await db.from('admin_push_subscriptions').select('endpoint, p256dh, auth');
+            const when = days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+            const sent = adminSubs?.length ? await sendTo(db, adminSubs, `💶 ${when}`, String(r.title) + (r.body ? ' · ' + String(r.body) : ''), 'admin_push_subscriptions') : 0;
+            await db.from('push_auto_log').insert({ kind: 'admin_reminder', ref: `${r.key}:${step}`, for_date: r.due_date, sent });
+            out.taxReminders = (out.taxReminders || 0) + 1; out.sent += sent;
+        }
+    }
+
+    if (!subsOf.size) return { ok: true, ...out };
+
+    // Breaks (checkin_breaks): no reminders, no «Sei in sala?» while classes are off.
+    const { data: breakRows } = await db.from('checkin_breaks').select('from_date, to_date');
+    const inBreak = (d: string) => (breakRows ?? []).some((b: Record<string, unknown>) => String(b.from_date) <= d && d <= String(b.to_date));
+
     // ----- class reminders: tomorrow's batches, from their send time -----
-    if (st.reminders_enabled) {
+    if (st.reminders_enabled && !inBreak(addDays(now.date, 1))) {
         const tomorrow = addDays(now.date, 1);
         const [{ data: batches }, { data: rems }, { data: skips }, { data: locs }] = await Promise.all([
             db.from('batches').select('*'), db.from('push_reminders').select('*'),
@@ -303,7 +343,7 @@ async function runAuto(db: Db) {
     // ----- «Sei in sala? Tocca qui»: today's batches, from class start (+ offset),
     // for 2 hours, to students not checked in yet. The tap opens the app, which
     // checks the location and marks the attendance by itself. -----
-    if (st.checkin_enabled) {
+    if (st.checkin_enabled && !inBreak(now.date)) {
         const [{ data: batches }] = await Promise.all([db.from('batches').select('*')]);
         const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
         let presentToday: Set<number> | null = null;
@@ -355,11 +395,19 @@ async function runAuto(db: Db) {
 }
 
 // A filled-in sample to the admin's own devices (nothing is logged).
-async function autoPreview(db: Db, kind: 'reminder' | 'birthday' | 'checkin', batchId: number | null) {
+async function autoPreview(db: Db, kind: 'reminder' | 'birthday' | 'checkin' | 'admin_birthday' | 'tax_reminder', batchId: number | null) {
     const { data: st } = await db.from('push_auto_settings').select('*').eq('id', 1).maybeSingle();
     const { data: adminSubs } = await db.from('admin_push_subscriptions').select('endpoint, p256dh, auth');
     if (!adminSubs?.length) return { error: 'Turn on admin notifications first (the bell in the header).' };
     let body: string;
+    if (kind === 'tax_reminder') {
+        const sentT = await sendTo(db, adminSubs, '💶 In 7 days', '30/11 — F24: 2° acconto · F24 total € 0,00 (sample)', 'admin_push_subscriptions');
+        return { sent: sentT, body: 'Tax deadline sample' };
+    }
+    if (kind === 'admin_birthday') {
+        const sentA = await sendTo(db, adminSubs, '🎂 Birthday today', 'Simran Kaur, Harpreet Singh (sample)', 'admin_push_subscriptions');
+        return { sent: sentA, body: 'Birthday list sample' };
+    }
     if (kind === 'birthday') {
         body = fill(pick(st?.birthday_messages, DEFAULT_BIRTHDAYS), { nome: 'Simran', batch: '', ora: '', sede: '' });
     } else if (kind === 'checkin') {

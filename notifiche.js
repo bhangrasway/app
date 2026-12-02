@@ -171,7 +171,7 @@ function renderPushPicker() {
     document.getElementById('pushPickList').innerHTML = list.length ? list.map((s) => `
         <label style="display:flex; align-items:center; gap:8px; padding:5px 0; font-size:0.86em; cursor:pointer;">
             <input type="checkbox" ${pushPicked.has(s.id) ? 'checked' : ''} onchange="togglePushPick(${s.id}, this.checked)">
-            <span style="flex:1;">${escapeHtml(s.name)} <span style="color:var(--ink-faint);">· ${escapeHtml(s.batch || '')} · ${escapeHtml(getLocationName(s.locationId))}</span>${pushPickerMode === 'lowcredit' ? ` <b style="color:var(--danger);">€${Number(s.v2CreditBalance || 0)}</b>` : ''}</span>
+            <span style="flex:1;">${studentLabelHtml(s)} <span style="color:var(--ink-faint);">· ${escapeHtml(s.batch || '')} · ${escapeHtml(getLocationName(s.locationId))}</span>${pushPickerMode === 'lowcredit' ? ` <b style="color:var(--danger);">€${Number(s.v2CreditBalance || 0)}</b>` : ''}</span>
             ${pushSubscribedIds.has(s.id) ? '<span class="badge badge-success">on</span>' : '<span class="badge badge-neutral">off</span>'}
         </label>`).join('') : '<div style="font-size:0.82em; color:var(--ink-faint); padding:6px 0;">No students.</div>';
 }
@@ -301,6 +301,13 @@ async function sendAdminTestPush() {
 // Class reminders the evening before each batch's class, and birthday wishes.
 // The same default lists live in supabase/functions/send-push (used when a
 // list here is left empty).
+// Who has a birthday today (all students, active or not) — shown in the settings and used for the card.
+function todayBirthdaysText() {
+    const today = formatLocalDate(new Date());
+    const list = (typeof students !== 'undefined' ? students : []).filter((s) => nextBirthdayOf(s, today) === today);
+    if (!list.length) return '<span style="color:var(--ink-faint);">nobody</span>';
+    return list.map((s) => escapeHtml(s.name) + (isStudentActive(s) ? '' : ' <span style="color:var(--ink-faint);">(inactive)</span>')).join(', ');
+}
 const AUTO_DEFAULT_REMINDERS = [
     '🌟 {nome}, sei a un passo dalla tua versione migliore: domani alle {ora} si balla! 💪🥁',
     '👣 One step closer to your best Bhangra! See you tomorrow at {ora} 💫',
@@ -422,6 +429,25 @@ function renderAutoPushModal() {
             <button type="button" class="btn btn-outline btn-sm" onclick="addAutoSkip()">Add day off</button>
         </div>
 
+        <div class="section-label">Tax deadlines: a message to me (admin)</div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px; font-size:0.9em;">
+            <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
+                <input type="checkbox" id="atOn" ${s.tax_reminders_enabled === false ? '' : 'checked'} style="width:18px; height:18px; margin:0;"> Remind me 7 days and 1 day before, at
+            </label>
+            <input type="time" id="atTime" value="${escapeHtml(String(s.tax_reminder_time || '09:00').slice(0, 5))}" style="padding:4px 6px; border-radius:var(--radius-sm); border:1px solid var(--border);">
+            <button type="button" class="btn btn-outline btn-sm" onclick="sendAutoSample('tax_reminder')">Send me a sample</button>
+        </div>
+        <div style="font-size:0.8em; color:var(--ink-faint); margin-bottom:10px;">F24 (saldo and acconti), Modello Redditi and imposta di bollo. Deadlines already paid or sent in the Taxes tab never notify. The list updates each time you open this admin app.</div>
+        <div class="section-label">Birthdays: a message to me (admin)</div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px; font-size:0.9em;">
+            <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
+                <input type="checkbox" id="aaOn" ${s.admin_birthday_enabled === false ? '' : 'checked'} style="width:18px; height:18px; margin:0;"> Tell me who has a birthday today, at
+            </label>
+            <input type="time" id="aaTime" value="${escapeHtml(String(s.admin_birthday_time || '08:00').slice(0, 5))}" style="padding:4px 6px; border-radius:var(--radius-sm); border:1px solid var(--border);">
+        </div>
+        <div style="font-size:0.88em; margin-bottom:4px;"><b>Today:</b> ${todayBirthdaysText()}</div>
+        <div style="font-size:0.8em; color:var(--ink-faint); margin-bottom:10px;">One notification on your phone with the names of ALL students who have a birthday today, also the inactive ones (marked «inactive»). It does not depend on the student birthday wishes below.</div>
+
         <div class="section-label">Birthday wishes</div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; font-size:0.9em;">
             <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
@@ -447,6 +473,10 @@ async function saveAutoPush() {
         id: 1,
         reminders_enabled: document.getElementById('arMaster').checked,
         default_messages: sameAsDefault(defaults, AUTO_DEFAULT_REMINDERS) ? [] : defaults,
+        tax_reminders_enabled: document.getElementById('atOn').checked,
+        tax_reminder_time: document.getElementById('atTime').value || '09:00',
+        admin_birthday_enabled: document.getElementById('aaOn').checked,
+        admin_birthday_time: document.getElementById('aaTime').value || '08:00',
         birthday_enabled: document.getElementById('abOn').checked,
         birthday_time: document.getElementById('abTime').value || '09:00',
         birthday_messages: sameAsDefault(bdays, AUTO_DEFAULT_BIRTHDAYS) ? [] : bdays,
@@ -470,7 +500,7 @@ async function saveAutoPush() {
     if (a.error || r.error) { alert('Could not save: ' + (a.error || r.error).message + (/column/.test((a.error || r.error).message) ? '\n\nRun push_auto.sql again in Supabase.' : '')); return; }
     autoState.settings = settings;
     rows.forEach((x) => autoState.reminders.set(x.batch_id, x));
-    alert('Saved.' + (settings.reminders_enabled || settings.birthday_enabled || settings.checkin_enabled ? '' : '\n\nAuto notifications are OFF: tick «Send class reminders» and/or «Send on the birthday» to start them.'));
+    alert('Saved.' + (settings.reminders_enabled || settings.birthday_enabled || settings.checkin_enabled || settings.admin_birthday_enabled || settings.tax_reminders_enabled ? '' : '\n\nAuto notifications are OFF: tick «Send class reminders» and/or «Send on the birthday» to start them.'));
 }
 
 async function addAutoSkip() {

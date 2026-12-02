@@ -210,9 +210,9 @@ function renderCompetitionAdmin() {
             : (entry.do_activity || entry.do_volunteer) && !entry.do_solo && !entry.do_group
                 ? '<span style="color:var(--ink-faint);">free (extra / volunteer)</span>'
                 : (Number.isFinite(age) && age > 0 && age < 9 ? '<span style="color:var(--ink-faint);">free (under 9)</span>' : '');
-        const q = [s.name, compLocationName(s.locationId), s.batch ? getBatchDisplayLabel(s.batch) : '', entry.category ? 'category ' + entry.category : '', (compTeams.find((tm) => tm.id === entry.team_id) || {}).name].join(' ').toLowerCase();
+        const q = [s.name, s.parentName || '', compLocationName(s.locationId), s.batch ? getBatchDisplayLabel(s.batch) : '', entry.category ? 'category ' + entry.category : '', (compTeams.find((tm) => tm.id === entry.team_id) || {}).name].join(' ').toLowerCase();
         return `<tr data-q="${escapeHtml(q)}" style="${entry.withdrawn ? 'opacity:0.45;' : ''}">
-            <td style="padding:6px 8px; font-weight:600;">${escapeHtml(s.name)}${entry.withdrawn ? ' <span style="font-weight:400; color:var(--danger);">(cancelled)</span>' : ''}</td>
+            <td style="padding:6px 8px; font-weight:600;">${studentLabelHtml(s)}${entry.withdrawn ? ' <span style="font-weight:400; color:var(--danger);">(cancelled)</span>' : ''}</td>
             <td style="padding:6px 8px; color:var(--ink-soft);">${s.age ?? '—'}</td>
             <td style="padding:6px 8px; color:var(--ink-soft);">${escapeHtml(compLocationName(s.locationId) || '—')}</td>
             <td style="padding:6px 8px; color:var(--ink-soft);">${escapeHtml(s.batch ? getBatchDisplayLabel(s.batch) : '—')}</td>
@@ -230,7 +230,7 @@ function renderCompetitionAdmin() {
         </tr>`;
     };
     const teamsSummary = compTeams.map((tm) => {
-        const members = groupers.filter((x) => x.team_id === tm.id).map((x) => (compStudent(x.student_id) || {}).name || '?');
+        const members = groupers.filter((x) => x.team_id === tm.id).map((x) => studentLabel(compStudent(x.student_id)) || '?');
         return `<div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:8px 10px; min-width:170px; flex:1;">
             <div style="font-weight:700;">${escapeHtml(tm.name)} <span style="color:var(--ink-faint); font-weight:500;">· ${tm.category} · ${members.length}</span></div>
             <div style="color:var(--ink-soft); font-size:0.82em; margin-top:4px;">${members.map(escapeHtml).join(', ') || '—'}</div>
@@ -320,9 +320,9 @@ function compRenderAddList() {
     if (!sel) return;
     const term = (document.getElementById('compAddSearch').value || '').toLowerCase();
     const taken = new Set(compEntries.filter((e) => !e.withdrawn).map((e) => e.student_id));
-    const list = students.filter((s) => !taken.has(s.id) && (term ? s.name.toLowerCase().includes(term) : isStudentActive(s)))
+    const list = students.filter((s) => !taken.has(s.id) && (term ? (s.name + ' ' + (s.parentName || '')).toLowerCase().includes(term) : isStudentActive(s)))
         .sort((a, b) => a.name.localeCompare(b.name));
-    sel.innerHTML = list.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('') || '<option value="">No students</option>';
+    sel.innerHTML = list.map((s) => `<option value="${s.id}">${escapeHtml(studentLabel(s))}</option>`).join('') || '<option value="">No students</option>';
 }
 
 async function compRun(fn) {
@@ -433,10 +433,10 @@ function compMakeAllTeams() {
 // only charges people added after the lock).
 function compLockTeams() {
     const noCategory = compActiveEntries().filter((x) => (x.do_solo || x.do_group) && !x.category);
-    if (noCategory.length) { alert('These people have no category yet (A or B): ' + noCategory.map((x) => (compStudent(x.student_id) || {}).name).join(', ')); return; }
+    if (noCategory.length) { alert('These people have no category yet (A or B): ' + noCategory.map((x) => studentLabel(compStudent(x.student_id))).join(', ')); return; }
     const missingTeam = compGroupers().filter((x) => !x.team_id);
     if (missingTeam.length) {
-        alert('These dancers have no team yet: ' + missingTeam.map((x) => (compStudent(x.student_id) || {}).name).join(', '));
+        alert('These dancers have no team yet: ' + missingTeam.map((x) => studentLabel(compStudent(x.student_id))).join(', '));
         return;
     }
     // one fee per person, whatever they ticked; under 9 and extra-activity-only are not charged
@@ -467,7 +467,7 @@ function compLockTeams() {
         if (first) compCheck(await supabaseClient.from('comp_events').update({ status: 'locked' }).eq('id', compEvent.id));
         if (typeof renderStudentsList === 'function') renderStudentsList();
         if (typeof renderPaymentsList === 'function') renderPaymentsList();
-        if (failed.length) alert('Could NOT charge: ' + failed.map((x) => (compStudent(x.student_id) || {}).name).join(', ') + '. Press the button again for them.');
+        if (failed.length) alert('Could NOT charge: ' + failed.map((x) => studentLabel(compStudent(x.student_id))).join(', ') + '. Press the button again for them.');
     });
 }
 function compReopen() {
@@ -481,7 +481,7 @@ function compReopen() {
 // to the entry, so a restored person is not charged twice.
 function compWithdraw(entryId) {
     const e = compEntries.find((x) => x.id === entryId);
-    const name = (compStudent(e.student_id) || {}).name || '';
+    const name = studentLabel(compStudent(e.student_id));
     const paid = !!e.fee_tx_id;
     const note = paid ? `\nThe €${Number(compEvent.fee)} fee stays charged. To give it back, delete the charge in ${name}'s account.` : '';
     if (!confirm(`Remove ${name} from the competition?` + note)) return;
@@ -703,7 +703,7 @@ function compCouponsHtml() {
     const byStudent = {};
     compCoupons.forEach((c) => { (byStudent[c.student_id] = byStudent[c.student_id] || []).push(c); });
     const rows = Object.entries(byStudent).map(([sid, list]) => {
-        const name = (compStudent(Number(sid)) || {}).name || '#' + sid;
+        const name = studentLabel(compStudent(Number(sid))) || '#' + sid;
         return `<tr><td style="padding:5px 8px; font-weight:600; vertical-align:top;">${escapeHtml(name)} <span style="color:var(--ink-faint); font-weight:400;">(${list.length})</span></td>
             <td style="padding:5px 8px;">${list.map((c) => `<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:2px 8px; border-radius:999px; background:${c.used_at ? '#eef7ee' : '#eef0f6'}; font-size:0.85em;">${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())}${c.guest_phone ? ' · ' + escapeHtml(c.guest_phone) : ''} <b style="letter-spacing:1px;">${escapeHtml(c.code)}</b>${c.used_at ? ' ✓' : ` <span style="cursor:pointer; color:var(--danger);" title="Delete this coupon" onclick="compDeleteCoupon(${c.id})">×</span>`}</span>`).join('')}</td></tr>`;
     }).join('');

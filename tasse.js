@@ -744,10 +744,53 @@ async function markBolloPaid(key) {
     await loadTaxData(); renderTaxTab(); renderTaxReminder();
 }
 
+// Keeps admin_reminders (read by the send-push Edge Function) equal to the deadlines still open, so the phone can
+// say «in 7 days» / «tomorrow» even when the app is closed. Runs whenever the reminder card is drawn.
+let taxPushSig = '';
+async function syncTaxPushReminders() {
+    try {
+        if (taxMissing || !taxSettings || typeof supabaseClient === 'undefined') return;
+        const today = formatLocalDate(new Date());
+        const nowY = new Date().getFullYear();
+        const fmt = (iso) => iso.split('-').reverse().join('/');
+        const rows = [];
+        [...taxDeadlinesFor(nowY), ...taxDeadlinesFor(nowY + 1)].forEach((d) => {
+            if (d.date < today) return;
+            if (d.lines === null) {
+                if (taxYears[Number(d.key.slice(0, 4)) - 1]?.dichiarazione_protocollo) return;
+                rows.push({ key: d.key, due_date: d.date, title: d.title, body: '' });
+                return;
+            }
+            if (!d.lines.length || taxF24ForDeadline(d.key)) return;
+            const draft = taxApplyCredits(d.lines);
+            rows.push({ key: d.key, due_date: d.date, title: d.title, body: 'F24 total ' + eur(draft.totale) + (draft.totale === 0 ? ' (a saldo zero, still to send)' : '') });
+        });
+        bolloQuarters().filter((x) => !x.paid).forEach((x) => {
+            const dd = x.target >= today ? x.target : x.due;
+            if (dd < today) return;
+            rows.push({ key: x.key, due_date: dd, title: `Imposta di bollo Q${x.q} ${x.y}`, body: `${eur(x.amount)}, ${x.fatture.length} fattur${x.fatture.length === 1 ? 'a' : 'e'} · pay by ${fmt(x.target)} (legal ${fmt(x.due)})` });
+        });
+        const sig = JSON.stringify(rows);
+        if (sig === taxPushSig) return;
+        const { data: existing, error } = await supabaseClient.from('admin_reminders').select('key, active');
+        if (error) return;   // admin_reminders missing: push_auto.sql not run yet
+        const now = new Date().toISOString();
+        if (rows.length) {
+            const up = await supabaseClient.from('admin_reminders').upsert(rows.map((r) => ({ ...r, active: true, updated_at: now })), { onConflict: 'key' });
+            if (up.error) return;
+        }
+        const keep = new Set(rows.map((r) => r.key));
+        const stale = (existing || []).filter((e) => e.active && !keep.has(e.key)).map((e) => e.key);
+        if (stale.length) await supabaseClient.from('admin_reminders').update({ active: false, updated_at: now }).in('key', stale);
+        taxPushSig = sig;
+    } catch (e) { console.error('syncTaxPushReminders', e); }
+}
+
 function renderTaxReminder() {
     const card = document.getElementById('taxReminderCard');
     if (!card) return;
     if (taxMissing || !taxSettings) { card.classList.add('hidden'); return; }
+    syncTaxPushReminders();
     const today = formatLocalDate(new Date());
     const limit = addDaysToDate(today, 30);
     const nowY = new Date().getFullYear();

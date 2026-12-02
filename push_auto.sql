@@ -41,6 +41,24 @@ alter table public.push_auto_settings add column if not exists low_credit_body t
 alter table public.push_auto_settings add column if not exists checkin_enabled boolean not null default false;
 alter table public.push_auto_settings add column if not exists checkin_offset_min int not null default 0;
 alter table public.push_auto_settings add column if not exists checkin_messages jsonb not null default '[]'::jsonb;
+-- «Who has a birthday today»: one push a day to the ADMIN's own devices (not to students).
+alter table public.push_auto_settings add column if not exists admin_birthday_enabled boolean not null default true;
+alter table public.push_auto_settings add column if not exists admin_birthday_time time not null default '08:00';
+-- «Tax deadline in 7 days / tomorrow»: pushes to the admin devices, from the deadlines the Taxes tab keeps in admin_reminders.
+alter table public.push_auto_settings add column if not exists tax_reminders_enabled boolean not null default true;
+alter table public.push_auto_settings add column if not exists tax_reminder_time time not null default '09:00';
+create table if not exists public.admin_reminders (
+    key text primary key,                 -- e.g. '2026-11', 'bollo-2026-Q3'
+    due_date date not null,
+    title text not null,
+    body text not null default '',
+    active boolean not null default true, -- false once paid / sent / not due any more
+    updated_at timestamptz not null default now()
+);
+alter table public.admin_reminders enable row level security;
+drop policy if exists "authenticated_all" on public.admin_reminders;
+create policy "authenticated_all" on public.admin_reminders for all to authenticated using (true) with check (true);
+revoke all on public.admin_reminders from anon;
 
 -- One row per batch (missing row = reminders on, 19:00, default messages).
 create table if not exists public.push_reminders (
@@ -60,7 +78,7 @@ create table if not exists public.push_skip_dates (
 );
 
 create table if not exists public.push_auto_log (
-    kind text not null,          -- 'reminder' | 'birthday'
+    kind text not null,          -- 'reminder' | 'birthday' | 'checkin' | 'admin_birthday'
     ref text not null,           -- batch id / student id
     for_date date not null,      -- class date / birthday date
     sent int not null default 0,

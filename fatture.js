@@ -1127,7 +1127,7 @@ function renderFatturaForm() {
         ? `<div class="field"><label>Student (to show them the PDF)</label>
             <select id="fmStudent" onchange="onFatturaStudentChange()">
                 <option value="">— none —</option>
-                ${students.slice().sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<option value="${x.id}" ${x.id === d.student_id ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}
+                ${students.slice().sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<option value="${x.id}" ${x.id === d.student_id ? 'selected' : ''}>${escapeHtml(studentLabel(x))}</option>`).join('')}
             </select></div>
            ${s ? `<div class="field"><label>Payment it belongs to</label>
             <select id="fmTx">
@@ -2386,7 +2386,7 @@ function renderFattureTab() {
                 <div class="student-info" style="flex:1 1 220px;">
                     <div>
                         <div style="font-weight:700;">${escapeHtml(`${f.recipient_cognome}, ${f.recipient_nome}`)}${f.recipient_type === 'parent' ? ' <span style="font-weight:400; color:var(--ink-faint); font-size:0.85em;">(parent)</span>' : ''}</div>
-                        <div class="student-meta">${dateIt(f.data_fattura)} · ${escapeHtml(f.recipient_cf)}${s && f.recipient_type === 'parent' ? ' · student: ' + escapeHtml(s.name) : ''}${f.source === 'manual' ? ' · added by hand' : ''}${fatturaMadeForOldPayment(f) ? ' · ' + fatturaOldRecordLabel(f) : ''}${fatturaIsNc(f) && fattureList.some((x) => x.id === f.collegata_id) ? ` · cancels ${escapeHtml(fmtNumeroFattura(fattureList.find((x) => x.id === f.collegata_id)))}` : ''}</div>
+                        <div class="student-meta">${dateIt(f.data_fattura)} · ${escapeHtml(f.recipient_cf)}${s && f.recipient_type === 'parent' ? ' · student: ' + escapeHtml(studentLabel(s)) : ''}${f.source === 'manual' ? ' · added by hand' : ''}${fatturaMadeForOldPayment(f) ? ' · ' + fatturaOldRecordLabel(f) : ''}${fatturaIsNc(f) && fattureList.some((x) => x.id === f.collegata_id) ? ` · cancels ${escapeHtml(fmtNumeroFattura(fattureList.find((x) => x.id === f.collegata_id)))}` : ''}</div>
                     </div>
                 </div>
                 <div style="font-weight:800;${fatturaIsNc(f) ? ' color:var(--danger);' : ''}">${fatturaIsNc(f) ? '−' : ''}€${moneyIt(f.importo)}</div>

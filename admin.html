@@ -28,14 +28,14 @@
 <script src="anagrafica.js?v=5"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="pdfview.js?v=2"></script>
-<script src="fatture.js?v=55"></script>
+<script src="fatture.js?v=56"></script>
 <script src="exports.js?v=10"></script>
-<script src="tasse.js?v=28"></script>
+<script src="tasse.js?v=29"></script>
 <script src="jobincome.js?v=12"></script>
 <script src="comp-score.js?v=14"></script>
-<script src="competition.js?v=43"></script>
-<script src="comp-teams.js?v=9"></script>
-<script src="notifiche.js?v=9"></script>
+<script src="competition.js?v=44"></script>
+<script src="comp-teams.js?v=10"></script>
+<script src="notifiche.js?v=13"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1464,6 +1464,18 @@ input, select, textarea{ font-family:inherit; font-size:0.92em; }
                 <div class="field"><label>Start Time</label><input type="time" id="checkinStartTime"></div>
                 <div class="field"><label>End Time</label><input type="time" id="checkinEndTime"></div>
             </div>
+            <div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
+                <div style="font-weight:700; margin-bottom:4px;">Breaks (no classes)</div>
+                <div style="font-size:0.82em; color:var(--ink-soft); margin-bottom:8px;">On these days nobody can check in and nothing is marked automatically. Reminders and «Sei in sala?» notifications stop too. You can still mark attendance by hand.</div>
+                <div id="checkinBreaksList" style="margin-bottom:8px;"></div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    <input type="date" id="cbFrom" style="padding:5px 7px; border-radius:var(--radius-sm); border:1px solid var(--border);">
+                    <span>to</span>
+                    <input type="date" id="cbTo" style="padding:5px 7px; border-radius:var(--radius-sm); border:1px solid var(--border);">
+                    <input id="cbNote" placeholder="Note (e.g. Natale)" style="flex:1; min-width:110px; padding:5px 7px; border-radius:var(--radius-sm); border:1px solid var(--border);">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="addCheckinBreak()">Add break</button>
+                </div>
+            </div>
             <div style="background:var(--bg); border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:10px 12px; font-size:0.85em; color:var(--ink-soft);">
                 <strong style="color:var(--ink);">Studio location:</strong> 45.133938, 10.029063 (Corso XX Settembre 39), 1km radius — the same geofence member.html checks against. Not editable here; it's built into member.html itself, not read from this settings row.
             </div>
@@ -2000,6 +2012,7 @@ async function loadAllData() {
         await loadPasscodeResetRequests();
         await loadDetailRequests();
         startPendingRequestsPolling();
+        checkMissingExpensesOnOpen();
     } catch (error) {
         console.error('Error loading data:', error);
         alert('Error loading data. Please check your Supabase connection.');
@@ -2050,6 +2063,29 @@ function getLastAttendedDate(studentId) {
 // months is inactive. A student who's never attended isn't flagged just for
 // being new — only once THEY'VE also been enrolled that long with nothing to
 // show for it (falls back to joinDate so day-one signups aren't hidden).
+// «Name (Parent, 12 yrs)»: shown wherever a student is picked or listed, so two students with a
+// similar name are never mixed up. studentLabelHtml gives the parent/age in grey.
+function studentLabelParts(s) {
+    const bits = [];
+    if (s && s.parentName) bits.push(String(s.parentName));
+    if (s && s.age !== undefined && s.age !== null && s.age !== '') bits.push(s.age + ' yrs');
+    return bits.join(', ');
+}
+function studentLabel(s) {
+    if (!s) return '';
+    const p = studentLabelParts(s);
+    return String(s.name || '') + (p ? ' (' + p + ')' : '');
+}
+function studentLabelHtml(s) {
+    if (!s) return '';
+    const p = studentLabelParts(s);
+    return escapeHtml(s.name || '') + (p ? ' <span style="font-weight:400; color:var(--ink-soft);">(' + escapeHtml(p) + ')</span>' : '');
+}
+// roster rows only carry student_id/student_name: the parent comes from the student list
+function rosterParentHtml(r) {
+    const st = students.find((x) => x.id === r.student_id);
+    return st && st.parentName ? ' <span style="font-weight:400; color:var(--ink-soft); font-size:0.9em;">(' + escapeHtml(st.parentName) + ')</span>' : '';
+}
 function isStudentActive(student) {
     if (student.activeOverride !== null && student.activeOverride !== undefined) return student.activeOverride;
     const lastDate = getLastAttendedDate(student.id) || student.joinDate;
@@ -3674,7 +3710,7 @@ function populateRosterAddStudentDropdown() {
         .filter((s) => !term || s.name.toLowerCase().includes(term) || (s.parentName || '').toLowerCase().includes(term))
         .sort((a, b) => a.name.localeCompare(b.name));
     select.innerHTML = `<option value="">Add a student…</option>` +
-        available.map((s) => `<option value="${s.id}">${escapeHtml(s.name)} — ${escapeHtml(s.parentName || '—')}, Age ${s.age ?? '—'}</option>`).join('');
+        available.map((s) => `<option value="${s.id}">${escapeHtml(studentLabel(s))}</option>`).join('');
 }
 async function addStudentToRoster() {
     const select = document.getElementById('rosterAddStudentSelect');
@@ -3697,7 +3733,7 @@ function replacementCandidateOptions() {
         .sort((a, b) => a.name.localeCompare(b.name));
     if (!available.length) return `<option value="">No available students</option>`;
     return `<option value="">Choose replacement…</option>` +
-        available.map((s) => `<option value="${s.id}">${escapeHtml(s.name)} — ${escapeHtml(s.parentName || '—')}, Age ${s.age ?? '—'}</option>`).join('');
+        available.map((s) => `<option value="${s.id}">${escapeHtml(studentLabel(s))}</option>`).join('');
 }
 function startReplaceRosterStudent(signupId) {
     replacingSignupId = signupId;
@@ -3801,7 +3837,7 @@ function renderRoster() {
             const captainMark = captainStarHtml(s);
             return `
             <div style="display:grid; grid-template-columns:1.6fr 0.5fr 1fr 1fr 1fr 1.2fr auto; gap:8px; align-items:center; padding:8px 10px; background:var(--bg); border:1px solid var(--border-soft); border-radius:var(--radius-sm); font-size:0.86em;">
-                <span style="font-weight:700; color:${color}; display:flex; align-items:center; gap:4px;">${captainMark}${flagMark}${escapeHtml(s.student_name)}</span>
+                <span style="font-weight:700; color:${color}; display:flex; align-items:center; gap:4px;">${captainMark}${flagMark}${escapeHtml(s.student_name)}${rosterParentHtml(s)}</span>
                 <span style="color:var(--ink-faint);">${s.age || ''}</span>
                 <span style="color:var(--ink-faint);">${escapeHtml(s.batch || '')}</span>
                 <select onchange="updateRosterField(${s.id}, 'roster_status', this.value)" style="padding:5px 7px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.9em;">
@@ -4740,9 +4776,9 @@ function manualFatturaRowHtml(f) {
     const s = f.student_id ? students.find((x) => x.id === f.student_id) : null;
     const sug = !s ? suggestStudentForFattura(f) : null;
     const opts = students.slice().sort((a, b) => a.name.localeCompare(b.name))
-        .map((x) => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');
+        .map((x) => `<option value="${x.id}">${escapeHtml(studentLabel(x))}</option>`).join('');
     const studentCell = s
-        ? `<span style="font-weight:700; color:var(--accent-ink); cursor:pointer;" onclick="openStudentViewModal(${s.id})">${escapeHtml(s.name)}</span>`
+        ? `<span style="font-weight:700; color:var(--accent-ink); cursor:pointer;" onclick="openStudentViewModal(${s.id})">${studentLabelHtml(s)}</span>`
         : `${sug ? `<button class="btn btn-primary btn-sm" onclick="setManualFatturaStudent(${f.id}, ${sug.id})">Set: ${escapeHtml(sug.name)}</button>` : ''}
            <select onchange="if (this.value) setManualFatturaStudent(${f.id}, Number(this.value))" style="padding:5px 7px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.85em;"><option value="">— student —</option>${opts}</select>`;
     const methodCell = `<select onchange="if (this.value) setManualFatturaMethod(${f.id}, this.value)" style="padding:5px 7px; border-radius:var(--radius-sm); border:1px solid ${f.payment_method ? 'var(--border)' : 'var(--warning)'}; font-size:0.85em;">
@@ -5317,7 +5353,7 @@ function renderTaxRecords() {
         return `<div style="background:${rowBg}; border:1px solid ${borderColor}; border-left:3px solid ${payCount > 0 ? 'var(--success)' : 'var(--border)'}; border-radius:var(--radius-md); padding:14px 16px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div style="min-width:0; flex:1; cursor:pointer;" onclick="openTaxModal(${s.id})">
                 <div style="font-weight:700; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <span class="student-name-link">${escapeHtml(s.name)}</span>
+                    <span class="student-name-link">${studentLabelHtml(s)}</span>
                     ${payCount > 0 ? `<span class="badge badge-success">${payCount} payment${payCount > 1 ? 's' : ''}</span>` : `<span class="badge badge-warning">Pending</span>`}
                     ${rec.hasDoctor ? `<span class="badge badge-neutral">Doctor cert on file</span>` : ''}
                     ${hasPdf ? `<span class="badge badge-neutral">PDF</span>` : ''}
@@ -5706,7 +5742,7 @@ function renderCertificatesList() {
     list.innerHTML = rows.length ? rows.map(({ s, st }) => `
         <div style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 11px; font-size:0.86em;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span><span class="student-name-link" onclick="closeCertificatesModal(); openStudentViewModal(${s.id});">${escapeHtml(s.name)}</span> ${st.badge}${st.pending ? ' <span class="badge badge-warning">New from the portal</span>' : ''}</span>
+                <span><span class="student-name-link" onclick="closeCertificatesModal(); openStudentViewModal(${s.id});">${studentLabelHtml(s)}</span> ${st.badge}${st.pending ? ' <span class="badge badge-warning">New from the portal</span>' : ''}</span>
                 <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                     ${st.rec.doctorPdfPath ? `<button class="btn btn-outline btn-sm" onclick="certAction(${s.id}, 'view')">View</button>` : ''}
                     <label class="btn btn-outline btn-sm" style="cursor:pointer;">${st.rec.doctorPdfPath ? 'Replace' : 'Upload'}<input type="file" accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.heic,.heif,.webp" style="display:none;" onchange="certUpload(${s.id}, this)"></label>
@@ -6709,6 +6745,7 @@ async function saveAttendance() {
         } else {
             alert('Attendance saved.');
         }
+        askMissingExpense([{ date: attendanceDate, locationId: getLocationIdFilter() }]);
     } catch (error) {
         console.error('Error saving attendance:', error);
         alert('Error saving attendance: ' + error.message);
@@ -6716,6 +6753,63 @@ async function saveAttendance() {
         attendanceSaveInProgress = false;
         if (saveBtn) saveBtn.disabled = false;
     }
+}
+
+// ===== «Paise bhar»: a class day with attendance but no expense =====
+// The hall is paid on every class day, so a day (at a location) that has
+// present students but no expense row for that location + date gets a
+// reminder pop-up: after saving attendance, and once when the app opens
+// (today and yesterday). «No expense that day» is remembered per day.
+function noExpenseKey(date, locationId) { return `noExpense:${locationId}:${date}`; }
+function missingExpenseFor(date, locationId) {
+    if (!date || date < CUTOVER_DATE || locationId === null || locationId === undefined) return false;
+    const day = attendance[date] || {};
+    const anyone = students.some((s) => s.locationId === locationId && day[s.id]);
+    if (!anyone) return false;
+    if (expenses.some((e) => e.expenseDate === date && e.location_id === locationId)) return false;
+    try { if (localStorage.getItem(noExpenseKey(date, locationId))) return false; } catch {}
+    return true;
+}
+function askMissingExpense(candidates) {
+    const c = candidates.find((x) => missingExpenseFor(x.date, x.locationId));
+    if (!c || typeof taxModal !== 'function') return;
+    const place = getLocationName(c.locationId);
+    taxModal('Expense not added',
+        `<div style="font-size:1.02em; margin-bottom:8px;">💶 <b>${escapeHtml(formatShortDate(c.date))} – ${escapeHtml(place)}</b></div>
+         <div style="color:var(--ink-soft);">There was a class with students present, but no expense is recorded for this day. Did you pay the hall? Add the expense now so it is not forgotten.</div>`,
+        `<div style="display:flex; gap:8px; margin-left:auto; flex-wrap:wrap; justify-content:flex-end;">
+            <button class="btn btn-outline" onclick="closeTaxModal2()">Later</button>
+            <button class="btn btn-outline" onclick="noExpenseThatDay('${c.date}', ${c.locationId})">No expense that day</button>
+            <button class="btn btn-primary" onclick="addExpenseNow('${c.date}', ${c.locationId})">Add expense now</button>
+        </div>`);
+}
+function noExpenseThatDay(date, locationId) {
+    try { localStorage.setItem(noExpenseKey(date, locationId), '1'); } catch {}
+    closeTaxModal2();
+}
+function addExpenseNow(date, locationId) {
+    closeTaxModal2();
+    if (getLocationIdFilter() !== locationId) {
+        const sw = document.getElementById('locationSwitcher');
+        if (sw) sw.value = String(locationId);
+        handleLocationSwitch(String(locationId));
+    }
+    feesOpenPanel = 'out';
+    switchTab('fees');
+    displayFeesTab();
+    const d = document.getElementById('expenseDate'); if (d) d.value = date;
+    const desc = document.getElementById('expenseDesc'); if (desc) desc.focus();
+}
+let missingExpenseChecked = false;
+function checkMissingExpensesOnOpen() {
+    if (missingExpenseChecked) return;
+    missingExpenseChecked = true;
+    const today = formatLocalDate(new Date());
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const yesterday = formatLocalDate(y);
+    const list = [];
+    [today, yesterday].forEach((date) => locations.forEach((l) => list.push({ date, locationId: l.id })));
+    askMissingExpense(list);
 }
 
 // ===== Friday practice (practice_sessions.sql) =====
@@ -6984,7 +7078,7 @@ function renderPracticeListModal() {
         ? candidates.map((s) => `
             <label style="display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:var(--radius-sm); cursor:pointer; border:1px solid var(--border-soft);">
                 <input type="checkbox" ${practiceListDraft.has(s.id) ? 'checked' : ''} onchange="togglePracticeListDraft(${s.id}, this.checked)" style="width:16px; height:16px; margin:0;">
-                <span style="font-weight:600; font-size:0.9em;">${escapeHtml(s.name)}</span>
+                <span style="font-weight:600; font-size:0.9em;">${studentLabelHtml(s)}</span>
                 <span style="color:var(--ink-faint); font-size:0.8em; margin-left:auto;">${escapeHtml(getBatchDisplayLabel(s.batch))}</span>
             </label>`).join('')
         : `<div style="color:var(--ink-faint); font-size:0.85em;">No students found.</div>`;
@@ -7061,7 +7155,7 @@ function renderExtraChargeList() {
         ? candidates.map((s) => `
             <label style="display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:var(--radius-sm); cursor:pointer; border:1px solid var(--border-soft);">
                 <input type="checkbox" ${extraChargeSelection.has(s.id) ? 'checked' : ''} onchange="toggleExtraChargeStudent(${s.id}, this.checked)" style="width:16px; height:16px; margin:0;">
-                <span style="font-weight:600; font-size:0.9em;">${escapeHtml(s.name)}</span>
+                <span style="font-weight:600; font-size:0.9em;">${studentLabelHtml(s)}</span>
                 <span style="color:var(--ink-faint); font-size:0.8em; margin-left:auto;">${escapeHtml(getBatchDisplayLabel(s.batch))}</span>
             </label>`).join('')
         : `<div style="color:var(--ink-faint); font-size:0.85em;">No students found.</div>`;
@@ -7196,7 +7290,34 @@ function openCheckinWindowModal() {
 function closeCheckinWindowModal() {
     document.getElementById('checkinWindowModal').style.display = 'none';
 }
+// Breaks (checkin_breaks.sql): from–to dates, both included.
+async function loadCheckinBreaks() {
+    const box = document.getElementById('checkinBreaksList');
+    if (!box) return;
+    const { data, error } = await supabaseClient.from('checkin_breaks').select('*').order('from_date');
+    if (error) { box.innerHTML = '<span style="color:var(--danger); font-size:0.85em;">Run checkin_break.sql in Supabase first.</span>'; return; }
+    const fmt = (iso) => String(iso).split('-').reverse().join('/');
+    box.innerHTML = (data || []).length ? data.map((b) => `<div style="display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border-soft);"><div style="flex:1;"><b>${fmt(b.from_date)} – ${fmt(b.to_date)}</b>${b.note ? ' · ' + escapeHtml(b.note) : ''}</div><button type="button" class="btn btn-outline btn-sm" onclick="removeCheckinBreak(${b.id})">Remove</button></div>`).join('')
+        : '<span style="font-size:0.85em; color:var(--ink-faint);">No breaks.</span>';
+}
+async function addCheckinBreak() {
+    const from = document.getElementById('cbFrom').value, to = document.getElementById('cbTo').value;
+    if (!from || !to) { alert('Choose both dates (first and last day without classes).'); return; }
+    if (to < from) { alert('The last day must not be before the first day.'); return; }
+    const note = document.getElementById('cbNote').value.trim() || null;
+    const { error } = await supabaseClient.from('checkin_breaks').insert({ from_date: from, to_date: to, note });
+    if (error) { alert('Could not save: ' + error.message); return; }
+    document.getElementById('cbFrom').value = ''; document.getElementById('cbTo').value = ''; document.getElementById('cbNote').value = '';
+    loadCheckinBreaks();
+}
+async function removeCheckinBreak(id) {
+    if (!confirm('Remove this break? Check-in will work again on those days.')) return;
+    const { error } = await supabaseClient.from('checkin_breaks').delete().eq('id', id);
+    if (error) { alert('Could not remove: ' + error.message); return; }
+    loadCheckinBreaks();
+}
 async function loadCheckinSettingsIntoForm() {
+    loadCheckinBreaks();
     const { data, error } = await supabaseClient.from('checkin_settings').select('*').eq('id', 1).single();
     document.querySelectorAll('.checkinDay').forEach((cb) => {
         cb.checked = !error && data ? (data.active_days || []).includes(Number(cb.value)) : false;
@@ -7312,12 +7433,12 @@ function isBirthdayToday(s) {
 function birthdayFirstName(s) {
     return (s.nome || String(s.name || '').trim().split(/\s+/)[0] || '').trim();
 }
-function upcomingBirthdays(days) {
+function upcomingBirthdays(days, includeInactive) {
     const today = formatLocalDate(new Date());
     const limit = addDaysToDate(today, days);
     const loc = getLocationIdFilter();
     return students
-        .filter((s) => isStudentActive(s) && (loc === null || s.locationId === loc))
+        .filter((s) => (includeInactive || isStudentActive(s)) && (loc === null || s.locationId === loc))
         .map((s) => ({ s, date: nextBirthdayOf(s, today) }))
         .filter((x) => x.date && x.date <= limit)
         .sort((a, b) => a.date.localeCompare(b.date) || a.s.name.localeCompare(b.s.name));
@@ -7349,20 +7470,20 @@ function renderBirthdayCard() {
     const card = document.getElementById('birthdayCard');
     const list = document.getElementById('birthdayList');
     if (!card || !list) return;
-    const items = upcomingBirthdays(7);
+    const items = upcomingBirthdays(7, true);   // everybody, also inactive students (marked)
     card.classList.toggle('hidden', items.length === 0);
     if (!items.length) return;
     const today = formatLocalDate(new Date());
     const todayCount = items.filter((x) => x.date === today).length;
     document.getElementById('birthdayHeading').innerHTML = iconLabel('calendar', todayCount ? `Birthdays today (${todayCount})` : 'Upcoming birthdays', 16);
-    document.getElementById('birthdayGroupBtn').classList.toggle('hidden', todayCount === 0);
+    document.getElementById('birthdayGroupBtn').classList.toggle('hidden', !items.some((x) => x.date === today && isStudentActive(x.s)));
     const dayLabel = (d) => d === today ? 'Today' : d === addDaysToDate(today, 1) ? 'Tomorrow' : formatShortDate(d);
     list.innerHTML = items.map(({ s, date }) => {
         const turning = Number(date.slice(0, 4)) - Number(s.birthDate.slice(0, 4));
         const isToday = date === today;
         return `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:7px 10px; border-radius:var(--radius-sm); ${isToday ? 'background:#fde7f3; font-weight:700;' : 'background:var(--surface); border:1px solid var(--border-soft);'}">
-                <span><span class="student-name-link" onclick="openStudentViewModal(${s.id})">${escapeHtml(s.name)}</span> <span style="color:var(--ink-soft); font-weight:500;">· ${dayLabel(date)} · turns ${turning}</span></span>
+                <span><span class="student-name-link" onclick="openStudentViewModal(${s.id})">${escapeHtml(s.name)}</span> <span style="color:var(--ink-soft); font-weight:500;">· ${dayLabel(date)} · turns ${turning}${isStudentActive(s) ? '' : ' · <b>inactive</b>'}</span></span>
                 ${s.phone ? `<button class="btn ${isToday ? 'btn-success' : 'btn-outline'} btn-sm" onclick="sendBirthdayWish(${s.id})">${iconLabel('message', 'Send wishes', 13)}</button>` : '<span style="font-size:0.8em; color:var(--ink-faint);">no phone</span>'}
             </div>`;
     }).join('');
@@ -8028,7 +8149,7 @@ function renderDataCheck() {
         ? rows.map(({ s, problems }) => `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); flex-wrap:wrap;">
                 <div style="min-width:0; flex:1;">
-                    <div style="font-weight:700; font-size:0.9em;">${escapeHtml(s.name)} <span style="font-weight:500; color:var(--ink-soft);">· ${escapeHtml(s.phone || 'no phone')}</span></div>
+                    <div style="font-weight:700; font-size:0.9em;">${studentLabelHtml(s)} <span style="font-weight:500; color:var(--ink-soft);">· ${escapeHtml(s.phone || 'no phone')}</span></div>
                     ${filter === 'novia' ? `<div style="font-size:0.8em; color:var(--ink-faint); margin-top:3px;">${escapeHtml(dataCheckAddressLine(s))}</div>` : ''}
                     <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:5px;">${problems.map((p) => `<span class="badge ${DATA_CHECK_RED.has(p) ? 'badge-danger' : 'badge-warning'}">${escapeHtml(p)}</span>`).join('')}</div>
                 </div>
@@ -8421,11 +8542,11 @@ function rechargeShareCandidates() {
 function renderRechargeShares() {
     const { family, rest } = rechargeShareCandidates();
     const opts = (sel) => `<option value="">Choose a student…</option>`
-        + (family.length ? `<optgroup label="Same family">${family.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}</optgroup>` : '')
-        + `<optgroup label="All students">${rest.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}</optgroup>`;
+        + (family.length ? `<optgroup label="Same family">${family.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${escapeHtml(studentLabel(x))}</option>`).join('')}</optgroup>` : '')
+        + `<optgroup label="All students">${rest.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${escapeHtml(studentLabel(x))}</option>`).join('')}</optgroup>`;
     const me = students.find((x) => x.id === rechargeStudentId);
     document.getElementById('rechargeShareRows').innerHTML = (rechargeShares.length && me ? `
-        <div class="share-row"><span class="share-me">${escapeHtml(me.name)}</span><span id="rechargeMyShare" style="width:80px; text-align:right; font-weight:700; font-size:0.9em;"></span><span style="width:26px;"></span></div>` : '')
+        <div class="share-row"><span class="share-me">${escapeHtml(studentLabel(me))}</span><span id="rechargeMyShare" style="width:80px; text-align:right; font-weight:700; font-size:0.9em;"></span><span style="width:26px;"></span></div>` : '')
         + rechargeShares.map((r, i) => `
         <div class="share-row">
             <select onchange="rechargeShares[${i}].studentId = Number(this.value) || null; renderRechargeShareTotal();">${opts(r.studentId)}</select>
