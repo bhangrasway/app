@@ -22,7 +22,7 @@
     try { if (!localStorage.getItem('bs_lang')) localStorage.setItem('bs_lang', 'it'); } catch {}
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="i18n.js?v=58"></script>
+<script src="i18n.js?v=62"></script>
 <script src="seatpick.js?v=5"></script>
 <script src="ticketjpg.js?v=7"></script>
 <script src="anagrafica.js?v=3"></script>
@@ -2296,6 +2296,8 @@ function compFormatDate(d) {
 }
 // What the student has ticked (starts from the saved entry).
 let compPick = null;   // { solo, group, activity, volunteer, roles: [] }
+let compEditing = false;     // saved once: the ticks are hidden until the student presses Edit
+let compSavedMsg = false;    // show "Saved" after a save
 const COMP_ROLES = ['backstage', 'music', 'stage', 'mic'];
 function compPickFromEntry() {
     const e = myCompetition && myCompetition.entry;
@@ -2336,29 +2338,44 @@ function renderCompetitionCard() {
     if (entry) {
         body += `<div style="margin-top:10px; font-weight:600; color:var(--success);">${escapeHtml(t('mv2_comp_registered_for', { list: compPickedLabelsFromEntry(entry) }))}</div>`;
         if (entry.fee_charged) body += `<div style="color:var(--ink-soft); font-size:0.85em; margin-top:4px;">${escapeHtml(t('mv2_comp_fee_charged', { fee: event.fee }))}</div>`;
-        if ((entry.do_solo || entry.do_group) && event.songs_open) body += compSongsHtml();
     }
-    if (soloOpen) {
-        body += `<div style="margin-top:12px; font-weight:700; font-size:0.92em;">${escapeHtml(t(entry ? 'mv2_comp_change_title' : 'mv2_comp_pick_title'))}</div>`
+    let actions = '';
+    const locked = !!entry && !compEditing;   // already saved: show the summary with an Edit button (the ticks come back after Edit)
+    if (entry && compSavedMsg && locked) actions += `<div style="margin-top:6px; font-weight:700; font-size:0.9em; color:var(--success);">✓ ${escapeHtml(t('mv2_comp_saved'))}</div>`;
+    if (soloOpen && locked) {
+        actions += btn(t('mv2_comp_edit'), 'startCompEdit()', true) + btn(t('mv2_comp_withdraw'), 'withdrawCompetition()', false);
+    } else if (soloOpen) {
+        actions += `<div style="margin-top:12px; font-weight:700; font-size:0.92em;">${escapeHtml(t(entry ? 'mv2_comp_change_title' : 'mv2_comp_pick_title'))}</div>`
             + opt('solo', 'mv2_comp_opt_solo') + opt('group', 'mv2_comp_opt_group') + opt('activity', 'mv2_comp_opt_activity') + opt('volunteer', 'mv2_comp_opt_volunteer')
             + (compPick.volunteer ? `<div style="margin:6px 0 0 4px; padding:8px 10px; border-left:3px solid var(--accent);"><div style="font-size:0.82em; font-weight:700; margin-bottom:4px;">${escapeHtml(t('mv2_comp_roles_title'))}</div>
                 <div style="display:flex; flex-wrap:wrap; gap:6px;">${COMP_ROLES.map((r) => `<button type="button" onclick="toggleCompRole('${r}')" style="padding:6px 12px; border-radius:999px; font-size:0.85em; font-weight:700; cursor:pointer; border:1px solid ${compPick.roles.includes(r) ? 'var(--accent)' : 'var(--border)'}; background:${compPick.roles.includes(r) ? 'var(--accent)' : 'var(--surface)'}; color:${compPick.roles.includes(r) ? '#fff' : 'var(--ink-soft)'};">${escapeHtml(t('mv2_comp_role_' + r))}</button>`).join('')}</div>
                 ${compPick.roles.length === 0 ? `<div style="color:var(--danger); font-size:0.8em; margin-top:4px;">${escapeHtml(t('mv2_comp_pick_role'))}</div>` : ''}</div>` : '')
             + `<div style="color:var(--ink-faint); font-size:0.8em; margin-top:6px;">${escapeHtml(t('mv2_comp_fee_once', { fee: event.fee }))}</div>`
             + btn(t(entry ? 'mv2_comp_save' : 'mv2_comp_register'), 'registerCompetition()', true, !anyPick);
-        if (entry) body += btn(t('mv2_comp_withdraw'), 'withdrawCompetition()', false);
+        if (entry) actions += btn(t('mv2_comp_back'), 'cancelCompEdit()', false);
     } else if (!entry) {
-        body += `<div style="margin-top:10px; color:var(--ink-faint);">${escapeHtml(t('mv2_comp_closed'))}</div>`;
+        actions += `<div style="margin-top:10px; color:var(--ink-faint);">${escapeHtml(t('mv2_comp_closed'))}</div>`;
     }
+    body += actions;   // saved message + Edit / Cancel (or the ticks) sit right under "You are registered for"
     if (event.can_register && event.reg_close) body += `<div style="color:var(--ink-faint); font-size:0.82em; margin-top:10px;">${escapeHtml(t('mv2_comp_closes', { date: compFormatDate(event.reg_close) }))}</div>`;
     if (soloOpen && event.solo_close && event.solo_close !== event.reg_close) body += `<div style="color:var(--ink-faint); font-size:0.82em; margin-top:4px;">${escapeHtml(t('mv2_comp_solo_until', { date: compFormatDate(event.solo_close) }))}</div>`;
+    // three dropdowns: Registration (this one), Music, Tickets (the guests card below). Registration starts open only while the student is not registered yet.
+    const regOpen = compRegOpen === null ? !entry : (compRegOpen || compEditing);
+    const regStatus = entry ? `<span style="color:var(--success); font-weight:700;">✓ ${escapeHtml(compPickedLabelsFromEntry(entry))}</span>` : `<span style="color:var(--danger); font-weight:700;">${escapeHtml(t('mv2_comp_not_reg'))}</span>`;
+    const regBox = `<details ${regOpen ? 'open' : ''} ontoggle="compRegOpen = this.open" style="${COMP_BOX_STYLE}">
+        <summary style="cursor:pointer; font-weight:700; font-size:0.95em;">📝 ${escapeHtml(t('mv2_comp_reg_title'))} · ${regStatus}</summary>
+        ${body}
+        <p class="error-text" id="compError"></p>
+    </details>`;
+    const songsBox = entry && (entry.do_solo || entry.do_group) && event.songs_open ? compSongsBox(entry, team) : '';
     document.getElementById('compCard').innerHTML = `
         <h3 style="font-size:1.05em; margin:0 0 4px;">${escapeHtml(t('mv2_comp_title'))}</h3>
         <div style="color:var(--ink-soft); font-size:0.88em; line-height:1.45;">${escapeHtml(t('mv2_comp_sub', { fee: event.fee }))}</div>
         <a href="comp/manifesto.pdf" target="_blank" rel="noopener" style="display:inline-block; margin-top:6px; font-size:0.88em; font-weight:600;">${escapeHtml(t('mv2_comp_rules'))}</a>
-        ${body}
-        <p class="error-text" id="compError"></p>`;
+        ${regBox}${songsBox}`;
 }
+let compRegOpen = null;   // null = not touched yet
+const COMP_BOX_STYLE = 'margin-top:12px; border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:10px 12px; background:var(--surface);';
 function compPickedLabelsFromEntry(e) {
     return compPickedLabels({ solo: e.do_solo, group: e.do_group, activity: e.do_activity, volunteer: e.do_volunteer, roles: e.volunteer_roles });
 }
@@ -2397,9 +2414,12 @@ function renderCouponCard() {
         ${c.used && c.seat ? `<span style="font-size:0.82em; color:var(--ink-soft);">${escapeHtml(seatLabel(c.seat))}</span>` : ''}
     </div>`;
     const inp = (id, ph) => `<input type="text" id="${id}" maxlength="40" placeholder="${escapeHtml(t(ph))}" style="flex:1; min-width:0; padding:9px 11px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.95em;">`;
+    const noSeat = coupons.filter((c) => !c.used && !c.seat).length;
+    const cpStatus = `<span style="color:var(--ink-soft); font-weight:600;">${escapeHtml(t('mv2_cp_n_guests', { n: coupons.length }))}</span>${noSeat ? ` <span style="color:var(--danger); font-weight:700;">· ${escapeHtml(t('mv2_cp_seat_todo'))}</span>` : ''}`;
     card.innerHTML = `
-        <h3 style="font-size:1.05em; margin:0 0 4px;">${escapeHtml(t('mv2_cp_title'))}</h3>
-        <div style="color:var(--ink-soft); font-size:0.88em; line-height:1.45;">${escapeHtml(t('mv2_cp_sub'))}</div>
+        <details ${couponOpen || couponSeat ? 'open' : ''} ontoggle="couponOpen = this.open" style="${COMP_BOX_STYLE}">
+        <summary style="cursor:pointer; font-weight:700; font-size:0.95em;">🎫 ${escapeHtml(t('mv2_cp_title'))} · <span style="font-size:0.85em;">${cpStatus}</span></summary>
+        <div style="color:var(--ink-soft); font-size:0.88em; line-height:1.45; margin-top:8px;">${escapeHtml(t('mv2_cp_sub'))}</div>
         ${fam ? `<div style="margin-top:12px; padding:14px; border:1px solid var(--border-soft); border-radius:var(--radius-sm); text-align:center;">
             <div style="font-weight:700; font-size:0.9em; margin-bottom:8px;">${escapeHtml(t('mv2_cp_family_title'))}</div>
             <a href="${escapeHtml(ticketLink(fam))}" target="_blank" rel="noopener" title="${escapeHtml(t('mv2_cp_open_ticket'))}" style="display:block; width:190px; height:190px; margin:0 auto; background:#fff; border:1px solid var(--border-soft); border-radius:12px; padding:8px;">${qrSvg(fam)}</a>
@@ -2414,8 +2434,10 @@ function renderCouponCard() {
         <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
             <button class="btn btn-outline" id="couponSeatBtn" onclick="pickSeatForNew()" style="flex:1; min-width:0;">${escapeHtml(couponSeat ? seatLabel(couponSeat) : t('mv2_seat_choose'))}</button>
             <button class="btn btn-primary" onclick="addCoupon()" ${couponBusy ? 'disabled' : ''}>${escapeHtml(t('mv2_cp_add'))}</button></div>
-        <p class="error-text" id="couponError"></p>`;
+        <p class="error-text" id="couponError"></p>
+        </details>`;
 }
+let couponOpen = false;
 async function addCoupon() {
     if (couponBusy) return;
     const val = (id) => (document.getElementById(id).value || '').trim();
@@ -2524,6 +2546,18 @@ async function downloadFamilyQr() {
 // by set_my_comp_song_by_phone.
 function compSecs(x) { const n = Math.round(Number(x) || 0); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; }
 let compUploading = null;
+// The music part is a dropdown (closed at first, with a "to do" count); it is not there at all when the student has no song to give.
+let compSongsOpen = false;
+function compSongsBox(entry, team) {
+    let todo = 0;
+    if (entry.do_solo) { if (!entry.solo_song) todo++; if (!(myTracks.solo || []).length) todo++; }
+    if (entry.do_group && team) { if (!team.group_song) todo++; if (!(myTracks.group || []).length) todo++; }
+    const status = todo ? `<span style="color:var(--danger); font-weight:700;">${escapeHtml(t('mv2_comp_songs_todo', { n: todo }))}</span>` : `<span style="color:var(--success); font-weight:700;">✓ ${escapeHtml(t('mv2_comp_songs_done'))}</span>`;
+    return `<details ${compSongsOpen || trackEdit ? 'open' : ''} ontoggle="compSongsOpen = this.open" style="${COMP_BOX_STYLE}">
+        <summary style="cursor:pointer; font-weight:700; font-size:0.95em;">🎵 ${escapeHtml(t('mv2_comp_songs_title'))} · ${status}</summary>
+        ${compSongsHtml()}
+    </details>`;
+}
 function compSongsHtml() {
     const { entry, team } = myCompetition;
     const row = (kind, title, has, name, secs, range, by) => {
@@ -2652,6 +2686,8 @@ async function uploadCompSong(kind, input) {
         showErr(t('mv2_comp_error'));
     }
 }
+function startCompEdit() { compEditing = true; compSavedMsg = false; compPickFromEntry(); renderCompetitionCard(); }
+function cancelCompEdit() { compEditing = false; compPickFromEntry(); renderCompetitionCard(); }
 async function registerCompetition() {
     if (compBusy || !compPick || !(compPick.solo || compPick.group || compPick.activity || compPick.volunteer)) return;
     if (compPick.volunteer && compPick.roles.length === 0) return;
@@ -2662,6 +2698,7 @@ async function registerCompetition() {
         p_volunteer: compPick.volunteer, p_roles: compPick.volunteer ? compPick.roles : []
     });
     compBusy = false;
+    if (!error && data?.status === 'ok') { compEditing = false; compSavedMsg = true; }
     await loadCompetitionCard();
     if (error || data?.status !== 'ok') {
         console.error('register_competition_v3_by_phone (has competition_rules2.sql been run?):', error || data);
@@ -2675,6 +2712,7 @@ async function withdrawCompetition() {
         p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode
     });
     compBusy = false;
+    compEditing = false; compSavedMsg = false;
     await loadCompetitionCard();
     if (error || data?.status !== 'ok') {
         console.error('withdraw_competition_by_phone:', error || data);
