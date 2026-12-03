@@ -269,122 +269,235 @@ if (typeof module !== 'undefined') module.exports = {};
 
 // ---------- PDF of the teams and the solo performers: ONLY team names and people's names ----------
 // No age, no parent, no phone: safe to share as it is. Colourful: every team has its own colour.
-function compBoardExportPdf() {
+// Hall map drawn in the PDF (Teatro Pontevico): who may sit where. Same rows as the seat chooser in the member app (seatpick.js).
+// Judges / special guests: Platea A-C and M-O. Our students: K, L (left) and V, Z (right). Everybody else: free for the guests.
+function compDrawHallMap(doc, cx, y, d) {
+    const PL = { A: 6, B: 8, C: 9, D: 9, E: 9, F: 9, G: 9, H: 9, J: 8, K: 7, L: 6 }, PR = { M: 6, N: 8, O: 9, P: 9, Q: 9, R: 9, S: 9, T: 9, U: 8, V: 7, Z: 6 };
+    const GAL = { GA: 16, GB: 16, GC: 16, GD: 14, GE: 12, GF: 12, GG: 13, GH: 13 }, GOFF = { GA: 0, GB: 0, GC: 0, GD: 0, GE: 3, GF: 3, GG: 2, GH: 2 };
+    const kind = (r) => ('ABCMNO'.indexOf(r) >= 0 ? 'judge' : 'KLVZ'.indexOf(r) >= 0 ? 'student' : 'guest');
+    const FILL = { guest: [255, 255, 255], judge: [205, 205, 205], student: [248, 205, 160] };
+    const r = d * 0.42, lab = d * 1.1, gapMid = d * 2.2;
+    const sideW = 9 * d + lab;
+    // stage
+    const sw = sideW * 1.1;
+    doc.setFillColor(246, 194, 143); doc.setDrawColor(20, 26, 58); doc.setLineWidth(0.4); doc.rect(cx - sw / 2, y, sw, d * 1.8, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(20, 26, 58); doc.text('STAGE / PALCO', cx, y + d * 1.15, { align: 'center' });
+    y += d * 1.8 + d * 1.2;
+    doc.setFontSize(9); doc.setTextColor(20, 26, 58); doc.text('PLATEA', cx, y, { align: 'center' }); y += d * 0.8;
+    const seat = (row, i, px, py) => {
+        const k = kind(row); doc.setFillColor(...FILL[k]); doc.setDrawColor(k === 'guest' ? 201 : 150, k === 'guest' ? 151 : 150, k === 'guest' ? 28 : 150); doc.setLineWidth(0.3); doc.circle(px, py, r, 'FD');
+    };
+    const rowDraw = (name, n, rev, x0, py) => {   // x0 = left edge of the seats block
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(110, 116, 150);
+        if (rev) doc.text(name, x0 + 9 * d + lab * 0.5, py + 1, { align: 'center' }); else doc.text(name, x0 + lab * 0.5, py + 1, { align: 'center' });
+        for (let i = 1; i <= n; i++) {
+            const slot = rev ? (9 - n) + (i - 1) : (i - 1);   // left side lines up to the aisle (right edge), right side too (left edge)
+            const px = rev ? x0 + (9 - n + (i - 1)) * d + d / 2 : x0 + lab + slot * d + d / 2;
+            seat(name, i, px, py);
+        }
+    };
+    const xl = cx - gapMid / 2 - sideW, xr = cx + gapMid / 2;
+    const top = y;
+    Object.keys(PL).forEach((k, idx) => rowDraw(k, PL[k], true, xl, top + idx * d + d / 2));
+    Object.keys(PR).forEach((k, idx) => rowDraw(k, PR[k], false, xr, top + idx * d + d / 2));
+    y = top + Object.keys(PL).length * d + d * 0.9;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(20, 26, 58); doc.text('GALLERIA', cx, y, { align: 'center' }); y += d * 0.8;
+    const gw = 16 * d + lab, gx = cx - gw / 2;
+    Object.keys(GAL).forEach((k, idx) => {
+        const py = y + idx * d + d / 2;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(110, 116, 150); doc.text(k, gx + lab * 0.5, py + 1, { align: 'center' });
+        for (let i = 1; i <= GAL[k]; i++) seat(k, i, gx + lab + (GOFF[k] + i - 1) * d + d / 2, py);
+    });
+    y += Object.keys(GAL).length * d + d * 0.6;
+    // legend
+    const items = [['guest', 'Free seating for guests (Platea D-H, J, P-U and the Galleria)'], ['judge', 'Judges and special guests (Platea A-C, M-O)'], ['student', 'Our students (Platea K, L, V, Z)']];
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    items.forEach((it, i) => {
+        const ly = y + i * 5.2;
+        doc.setFillColor(...FILL[it[0]]); doc.setDrawColor(it[0] === 'guest' ? 201 : 150, it[0] === 'guest' ? 151 : 150, it[0] === 'guest' ? 28 : 150); doc.setLineWidth(0.3); doc.circle(cx - 62, ly - 1, 1.8, 'FD');
+        doc.setTextColor(20, 26, 58); doc.text(it[1], cx - 57, ly);
+    });
+    return y + items.length * 5.2 + 2;
+}
+
+async function compBoardExportPdf() {
     if (!window.jspdf) { alert('The PDF tool did not load. Reload the page and try again.'); return; }
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-    const W = 210, H = 297, M = 14, GAP = 6, COLW = (W - 2 * M - GAP) / 2;
-    const NAVY = [20, 26, 58], SAFFRON = [240, 138, 36];
-    const PALETTE = [[240, 138, 36], [0, 150, 136], [124, 77, 255], [229, 57, 112], [30, 136, 229], [67, 160, 71], [244, 81, 30], [0, 172, 193]];
-    const CAT = { A: { label: 'Category A · Advanced and Intermediate', color: [240, 138, 36] }, B: { label: 'Category B · Beginners', color: [0, 150, 136] } };
-    const tint = (c, k) => c.map((v) => Math.round(v + (255 - v) * k));
+    const W = 210, H = 297, M = 17, GAP = 6, COLW = (W - 2 * M - GAP) / 2;
+    // same look as the entry ticket: ivory page, fine gold frame, navy text, dark gold for the names of the brand and partners
+    const BG = [255, 253, 247], NAVY = [20, 26, 58], SOFT = [110, 116, 150], GOLD = [201, 151, 28], DGOLD = [160, 112, 10], LINE = [224, 213, 172];
     const nameOf = (e) => compBoardName(e);
     const sortNames = (l) => l.sort((a, b) => a.localeCompare(b));
     const teams = compTeams.slice().sort((a, b) => (a.category + a.name).localeCompare(b.category + b.name))
         .map((t) => ({ t, list: sortNames(compBoardPeople().filter((e) => e.team_id === t.id).map(nameOf)) })).filter((x) => x.list.length);
     const solos = sortNames(compActiveEntries().filter((e) => e.do_solo).map(nameOf));   // solo = one competition, no category
     const extras = sortNames(compActiveEntries().filter((e) => e.do_activity).map(nameOf));
-    const soloAny = solos.length + extras.length;
-    if (!teams.length && !soloAny) { alert('There are no teams, solo performers or extra activities yet.'); return; }
+    const vols = sortNames(compActiveEntries().filter((e) => e.do_volunteer).map(nameOf));
+    if (!teams.length && !solos.length && !extras.length && !vols.length) { alert('There are no teams, solo performers, other performances or volunteers yet.'); return; }
 
-    const title = 'Bhangra Sway · Inter Academy Competition 2027';
-    // fit a name into a width by shrinking the font a little
-    const fit = (txt, w, size) => { doc.setFontSize(size); let s = size; while (s > 7 && doc.getTextWidth(txt) > w) { s -= 0.5; doc.setFontSize(s); } };
+    // logo (round) and partner logos as pictures
+    const loadImg = (src, round, jpeg) => new Promise((res) => {
+        const im = new Image();
+        im.onload = () => {
+            try {
+                const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+                const x = c.getContext('2d');
+                if (round) { x.beginPath(); x.arc(c.width / 2, c.height / 2, Math.min(c.width, c.height) / 2, 0, Math.PI * 2); x.clip(); }
+                x.drawImage(im, 0, 0);
+                res({ data: jpeg ? c.toDataURL('image/jpeg', 0.85) : c.toDataURL('image/png'), w: c.width, h: c.height, fmt: jpeg ? 'JPEG' : 'PNG' });
+            } catch (e) { res(null); }
+        };
+        im.onerror = () => res(null);
+        im.src = src;
+    });
+    const [logo, partner, picStage, picPlatea, picGalleria] = await Promise.all([loadImg('logo.png', true), loadImg('comp/partner.png', false),
+        loadImg('comp/teatro-palco.jpg', false, true), loadImg('comp/teatro-platea.jpg', false, true), loadImg('comp/teatro-galleria.jpg', false, true)]);
+
+    const frame = () => {
+        doc.setFillColor(...BG); doc.rect(0, 0, W, H, 'F');
+        doc.setDrawColor(...GOLD); doc.setLineWidth(0.9); doc.roundedRect(7, 7, W - 14, H - 14, 5, 5, 'S');
+    };
+    const spaced = (txt, cx, yy, sp) => {   // letter-spaced centred text
+        const ws = txt.split('').map((ch) => doc.getTextWidth(ch));
+        let px = cx - (ws.reduce((p, q) => p + q, 0) + sp * (txt.length - 1)) / 2;
+        txt.split('').forEach((ch, i) => { doc.text(ch, px, yy); px += ws[i] + sp; });
+    };
     let y = 0;
-    const band = () => {
-        doc.setFillColor(...NAVY); doc.rect(0, 0, W, 38, 'F');
-        doc.setFillColor(...SAFFRON); doc.rect(0, 38, W, 2.5, 'F');
-        PALETTE.forEach((c, i) => { doc.setFillColor(...c); doc.rect(i * (W / PALETTE.length), 40.5, W / PALETTE.length, 1.2, 'F'); });
-        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(23); doc.text(title, M, 20);
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(12.5); doc.setTextColor(255, 210, 150);
-        doc.text('Teams, solo performers and extra activities', M, 30);
-        y = 52;
+    const fit = (txt, w, size) => { doc.setFontSize(size); let s = size; while (s > 7 && doc.getTextWidth(txt) > w) { s -= 0.5; doc.setFontSize(s); } };
+    frame();
+    // ---- header, like the ticket ----
+    y = 16;
+    if (logo) { try { doc.addImage(logo.data, 'PNG', W / 2 - 11, y, 22, 22); } catch (e) { /* skip */ } }
+    y += 22 + 9;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...DGOLD); spaced('BHANGRA SWAY', W / 2, y, 2.6);
+    y += 5; doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(W / 2 - 40, y, W / 2 - 6, y); doc.line(W / 2 + 6, y, W / 2 + 40, y);
+    doc.setFillColor(...GOLD); doc.triangle(W / 2, y - 1.6, W / 2 + 1.6, y, W / 2, y + 1.6, 'F'); doc.triangle(W / 2, y - 1.6, W / 2 - 1.6, y, W / 2, y + 1.6, 'F');
+    y += 9;
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...NAVY); fit('Inter Academy Bhangra Competition 2027', W - 2 * M - 10, 17); doc.text('Inter Academy Bhangra Competition 2027', W / 2, y, { align: 'center' });
+    y += 6.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(...SOFT);
+    doc.text('Sunday 31 January 2027 · 3:00 PM · Teatro, Pontevico', W / 2, y, { align: 'center' });
+    y += 8; doc.setFontSize(7.5); doc.setTextColor(...SOFT); spaced('IN COLLABORATION WITH', W / 2, y, 1.2);
+    if (partner) {
+        const ph = 16, pw = Math.min(70, partner.w * ph / partner.h), hh = pw === 70 ? 70 * partner.h / partner.w : ph;
+        y += 2.5; try { doc.addImage(partner.data, 'PNG', W / 2 - pw / 2, y, pw, hh); } catch (e) { /* skip */ } y += hh;
+    }
+    y += 5.5; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...DGOLD); doc.text('Punjabi Cinema Italy & G&B Entertainment', W / 2, y, { align: 'center' });
+    y += 8; doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(M, y, W - M, y);
+    y += 7; doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text('Teams, solo performers, other performances and volunteers', W / 2, y, { align: 'center' });
+    y += 9;
+
+    const newPage = () => { doc.addPage(); frame(); y = 18; };
+    const heading = (text) => {
+        if (y + 16 > H - 14) newPage();
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...DGOLD); doc.text(text, M, y);
+        y += 2.2; doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(M, y, W - M, y);
+        y += 6;
     };
-    const newPage = () => { doc.addPage(); y = M + 4; };
-    const heading = (text, color) => {
-        if (y + 14 > H - M) newPage();
-        doc.setFillColor(...color); doc.roundedRect(M, y, W - 2 * M, 9.5, 2.5, 2.5, 'F');
-        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.text(text, M + 4, y + 6.5);
-        y += 14;
-    };
-    band();
+
+    // ---- programme with the times (estimate from the song lengths: 1 min between performances) ----
+    if (typeof CompScore !== 'undefined') {
+        const set = (compEvent && compEvent.settings) || {};
+        const start = set.start_time || '15:00';
+        const perfMin = (sec) => (Number(sec) + 60) / 60;
+        const soloMin = compActiveEntries().filter((e) => e.do_solo).reduce((t, e) => t + perfMin(e.solo_song_seconds || 210), 0);
+        const teamMin = (cat) => teams.filter((x) => x.t.category === cat).reduce((t, x) => t + perfMin(x.t.group_song_seconds || 270), 0);
+        const rows = [];
+        let at = 0;
+        const add = (label, mins) => { rows.push([CompScore.clockPlus(start, at), label]); at += mins; };
+        add('Welcome, rules and presentation of the judges', 5);
+        if (solos.length) add('Solo performances (' + solos.length + ' dancers, all together)', soloMin);
+        if (extras.length) add('Other performances', 10);
+        ['B', 'A'].forEach((cat) => { const n = teams.filter((x) => x.t.category === cat).length; if (n) add('Group performances · Category ' + cat + ' (' + n + ' teams)', teamMin(cat)); });
+        add('Results, trophies and certificates', 15);
+        rows.push([CompScore.clockPlus(start, at), 'Photos and end']);
+        if (rows.length > 2) {
+            if (y + 16 + rows.length * 6.5 > H - 14) newPage();
+            heading('PROGRAMME');
+            rows.forEach((r, i) => {
+                doc.setFillColor(255, 255, 255); doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.roundedRect(M, y - 4.2, W - 2 * M, 6.2, 1.5, 1.5, 'FD');
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...DGOLD); doc.text(r[0], M + 3, y);
+                doc.setFont('helvetica', 'normal'); doc.setTextColor(...NAVY); doc.text(r[1], M + 22, y);
+                y += 6.5;
+            });
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...SOFT);
+            doc.text('Times are an estimate (song lengths + 1 minute between performances) and depend on the number of entries.', M, y + 1);
+            y += 9;
+        }
+    }
 
     // ---- group teams, Category B first (as on the day), then A ----
+    const CAT = { A: 'Category A · Advanced and Intermediate', B: 'Category B · Beginners' };
     ['B', 'A'].forEach((cat) => {
         const list = teams.filter((x) => x.t.category === cat);
         if (!list.length) return;
-        heading('GROUP TEAMS · ' + CAT[cat].label, CAT[cat].color);
+        const hOf = (x) => 11 + x.list.length * 5.6 + 3;
+        if (y + 16 + Math.max(...list.slice(0, 2).map(hOf)) > H - 14) newPage();   // keep the heading together with its first row of teams
+        heading('GROUP TEAMS · ' + CAT[cat]);
         let col = 0, rowTop = y, rowMax = y;
-        list.forEach((x, idx) => {
-            const color = PALETTE[(cat === 'B' ? idx : idx + 3) % PALETTE.length];
-            const h = 11 + x.list.length * 6 + 3;
-            if (col === 0 && rowTop + h > H - M) { newPage(); rowTop = y; rowMax = y; }
+        list.forEach((x) => {
+            const h = 11 + x.list.length * 5.6 + 3;
+            if (col === 0 && rowTop + h > H - 14) { newPage(); rowTop = y; rowMax = y; }
             const px = M + col * (COLW + GAP);
-            doc.setFillColor(...tint(color, 0.88)); doc.roundedRect(px, rowTop, COLW, h, 3, 3, 'F');
-            doc.setFillColor(...color); doc.roundedRect(px, rowTop, COLW, 10, 3, 3, 'F'); doc.rect(px, rowTop + 5, COLW, 5, 'F');
-            doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); fit(x.t.name, COLW - 22, 12); doc.text(x.t.name, px + 4, rowTop + 6.8);
-            doc.setFontSize(10); doc.text(String(x.list.length), px + COLW - 5, rowTop + 6.8, { align: 'right' });
+            doc.setFillColor(255, 255, 255); doc.setDrawColor(...LINE); doc.setLineWidth(0.4); doc.roundedRect(px, rowTop, COLW, h, 2.5, 2.5, 'FD');
+            doc.setTextColor(...NAVY); doc.setFont('helvetica', 'bold'); fit(x.t.name, COLW - 22, 11.5); doc.text(x.t.name, px + 4, rowTop + 7);
+            doc.setFontSize(9.5); doc.setTextColor(...DGOLD); doc.text(String(x.list.length), px + COLW - 4, rowTop + 7, { align: 'right' });
+            doc.setDrawColor(...LINE); doc.line(px + 4, rowTop + 10, px + COLW - 4, rowTop + 10);
             doc.setFont('helvetica', 'normal');
             x.list.forEach((n, i) => {
-                const ty = rowTop + 10 + 5 + i * 6;
-                doc.setFillColor(...color); doc.circle(px + 6, ty - 1.2, 2.1, 'F');
-                doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.text(String(i + 1), px + 6, ty - 0.2, { align: 'center' });
-                doc.setTextColor(...NAVY); doc.setFont('helvetica', 'normal'); fit(n, COLW - 16, 11); doc.text(n, px + 11, ty);
+                const ty = rowTop + 10 + 5.4 + i * 5.6;
+                doc.setTextColor(...SOFT); doc.setFontSize(8); doc.text(String(i + 1), px + 4, ty);
+                doc.setTextColor(...NAVY); doc.setFont('helvetica', 'normal'); fit(n, COLW - 18, 10.5); doc.text(n, px + 10, ty);
             });
             rowMax = Math.max(rowMax, rowTop + h);
             if (col === 1) { rowTop = rowMax + 4; rowMax = rowTop; col = 0; } else col = 1;
         });
-        y = (col === 1 ? rowMax : rowTop) + 4;
+        y = (col === 1 ? rowMax : rowTop) + 9;
     });
 
-    // ---- solo performers and extra-activity people, names only, in colourful chips ----
-    const chips = (names, headText, headColor) => {
-        heading(headText + ' (' + names.length + ')', headColor);
-        const colN = 3, cw = (W - 2 * M - 2 * 4) / colN, rh = 8.5;
+    // ---- solo performers and extra-activity people: names only ----
+    const chips = (names, headText) => {
+        if (y + 16 + 8 > H - 14) newPage();
+        heading(headText + ' (' + names.length + ')');
+        const colN = 3, cw = (W - 2 * M - 2 * 4) / colN, rh = 8;
         names.forEach((n, i) => {
             const c = i % colN, r = Math.floor(i / colN);
-            if (c === 0 && r > 0 && (y + rh > H - M)) { newPage(); }
+            if (c === 0 && r > 0 && (y + rh > H - 14)) newPage();
             const px = M + c * (cw + 4);
-            const color = PALETTE[i % PALETTE.length];
-            doc.setFillColor(...tint(color, 0.85)); doc.roundedRect(px, y, cw, rh - 1.5, 2.2, 2.2, 'F');
-            doc.setFillColor(...color); doc.roundedRect(px, y, 2.4, rh - 1.5, 1.2, 1.2, 'F');
-            doc.setTextColor(...NAVY); doc.setFont('helvetica', 'normal'); fit(n, cw - 8, 10.5); doc.text(n, px + 5, y + 4.6);
+            doc.setFillColor(255, 255, 255); doc.setDrawColor(...LINE); doc.setLineWidth(0.4); doc.roundedRect(px, y, cw, rh - 1.5, 2, 2, 'FD');
+            doc.setTextColor(...NAVY); doc.setFont('helvetica', 'normal'); fit(n, cw - 7, 10); doc.text(n, px + 3.5, y + 4.4);
             if (c === colN - 1 || i === names.length - 1) y += rh;   // y moves down only when a row is complete
         });
         y += 6;
     };
-    if (solos.length) chips(solos, 'SOLO PERFORMERS (one competition, no category)', [30, 136, 229]);
-    if (extras.length) chips(extras, 'EXTRA ACTIVITIES (not a competition)', [67, 160, 71]);
+    if (solos.length) chips(solos, 'SOLO PERFORMERS (one competition, no category)');
+    if (extras.length) chips(extras, 'OTHER PERFORMANCES (not a competition)');
+    if (vols.length) chips(vols, 'VOLUNTEERS');
 
-    // ---- trophies needed (the same guess as the Shopping list) ----
-    if (typeof compTrophyEstimate === 'function') {
-        const te = compTrophyEstimate();
-        const items = [['LARGEST', '1st place', te.tiers[0], [212, 160, 23]], ['MEDIUM', '2nd place', te.tiers[1], [120, 134, 160]], ['SMALL', '3rd place', te.tiers[2], [205, 127, 50]], ['PARTICIPANT', 'solo/group, guess', te.participantGuess ?? te.people, [0, 150, 136]], ['EXTRA', 'extra activity', te.extraAll || 0, [124, 77, 255]]];
-        if (y + 50 > H - M) newPage();
-        heading('TROPHIES NEEDED', NAVY);
-        const cw = (W - 2 * M - 4 * 4) / 5;
-        items.forEach((it, i) => {
-            const px = M + i * (cw + 4);
-            doc.setFillColor(...tint(it[3], 0.86)); doc.roundedRect(px, y, cw, 30, 3, 3, 'F');
-            doc.setFillColor(...it[3]); doc.roundedRect(px, y, cw, 8, 3, 3, 'F'); doc.rect(px, y + 4, cw, 4, 'F');
-            doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(it[0], px + cw / 2, y + 5.6, { align: 'center' });
-            doc.setTextColor(...NAVY); doc.setFontSize(24); doc.text(String(it[2]), px + cw / 2, y + 21, { align: 'center' });
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(110, 116, 150); doc.text(it[1], px + cw / 2, y + 27, { align: 'center' });
+    // ---- the theatre: hall map and (if the pictures are in comp/) the stage and the views ----
+    newPage();
+    heading('THE THEATER · Teatro, Pontevico');
+    y = compDrawHallMap(doc, W / 2, y + 2, 5.4) + 4;
+    const pics = [[picStage, 'The stage'], [picPlatea, 'View from the Platea'], [picGalleria, 'View from the Galleria']].filter((x) => x[0]);
+    if (pics.length) {
+        const slot = (W - 2 * M - (pics.length - 1) * 4) / pics.length, MAXH = 44;
+        const fitted = pics.map((x) => { const sc = Math.min(slot / x[0].w, MAXH / x[0].h); return { pic: x[0], label: x[1], w: x[0].w * sc, h: x[0].h * sc }; });
+        if (y + MAXH + 8 > H - 14) newPage();
+        fitted.forEach((x, i) => {
+            const px = M + i * (slot + 4);
+            try { doc.addImage(x.pic.data, x.pic.fmt, px, y, x.w, x.h); } catch (e) { /* skip a broken picture */ }
+            doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.roundedRect(px, y, x.w, x.h, 1.5, 1.5, 'S');
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...SOFT); doc.text(x.label, px, y + x.h + 4);
         });
-        y += 34;
-        const podium = te.tiers[0] + te.tiers[1] + te.tiers[2];
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.8); doc.setTextColor(110, 116, 150);
-        doc.text(doc.splitTextToSize('Podium trophies: ' + podium + ' at most (every member of a winning team gets his or her own; one more largest is counted as a spare). Participant trophies: about ' + (te.participantGuess ?? te.people) + ' (solo/group people minus the members of the podium teams; at least ' + te.sure.participant + '). Extra activity: ' + (te.extraAll || 0) + ', everybody who does it has an extra trophy of their own, also if they dance solo or group. A guess from the teams above, the exact numbers come after the results.', W - 2 * M), M, y + 3);
-        y += 12;
     }
 
     // footer on every page
     const pages = doc.getNumberOfPages();
     for (let p = 1; p <= pages; p++) {
         doc.setPage(p);
-        doc.setFillColor(...SAFFRON); doc.rect(0, H - 8, W, 1, 'F');
-        doc.setTextColor(120, 126, 150); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
-        doc.text(title, M, H - 3.5); doc.text('Page ' + p + ' of ' + pages, W - M, H - 3.5, { align: 'right' });
+        doc.setTextColor(...SOFT); doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+        doc.text('Bhangra Sway · Inter Academy Bhangra Competition 2027', M, H - 11);
+        doc.text('Page ' + p + ' of ' + pages, W - M, H - 11, { align: 'right' });
     }
     doc.save('teams-and-solos.pdf');
 }

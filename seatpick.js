@@ -17,6 +17,13 @@
         return zone + ' · ' + t('mv2_seat_row') + ' ' + row + ' · ' + t('mv2_seat_num') + ' ' + num;
     };
 
+    // a theatre picture that is missing disappears; when none is left the whole picture strip (with its title) goes
+    window.spkPicGone = function (img) {
+        var fig = img.parentNode, row = fig.parentNode;
+        fig.remove();
+        if (!row.children.length) { var box = document.getElementById('spkPics'); if (box) box.innerHTML = ''; }
+    };
+
     function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 
     // o = { taken: ['D-5', ...], current: 'D-6' | null, onPick: function (seat) }
@@ -55,11 +62,34 @@
             '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #e5e7eb;"><b style="font-size:1.05em;">' + esc(t('mv2_seat_title')) + '</b>' +
             '<button id="spkClose" style="border:0;background:#f3f4f6;border-radius:10px;width:34px;height:34px;font-size:18px;cursor:pointer;">×</button></div>' +
             '<div style="padding:8px 12px 0;font-size:12px;color:#6b7280;">' + esc(t('mv2_seat_hint')) + '</div>' +
-            '<div id="spkScroll" style="overflow:auto;padding:8px 8px 4px;text-align:center;touch-action:pan-x pan-y pinch-zoom;flex:1;">' + map + legend + '</div>' +
+            '<div id="spkScroll" style="overflow:auto;padding:8px 8px 4px;text-align:center;touch-action:pan-x pan-y pinch-zoom;flex:1;"><div id="spkPics"></div>' + map + legend + '</div>' +
             '<div style="padding:12px 16px;border-top:1px solid #e5e7eb;display:flex;align-items:center;gap:10px;justify-content:space-between;">' +
             '<div id="spkSel" style="font-weight:700;font-size:0.95em;min-height:1.3em;"></div>' +
             '<button id="spkOk" disabled style="border:0;border-radius:12px;padding:11px 20px;font-weight:800;font-size:1em;background:#2563eb;color:#fff;opacity:.45;cursor:pointer;">' + esc(t('mv2_seat_confirm')) + '</button></div></div>';
         document.body.appendChild(ov);
+
+        // pictures of the theatre (comp/teatro-palco.jpg, teatro-platea.jpg, teatro-galleria.jpg): the stage and the views.
+        // The view of the zone of the chosen seat gets a gold frame. A picture that is not there simply does not show. Tap one to enlarge it.
+        var DIR = window.SEATPICK_PIC_DIR || 'comp/';
+        var paintPics = function (zone) {
+            var el = document.getElementById('spkPics'); if (!el) return;
+            var list = [['palco', 'mv2_seat_pic_stage'], ['platea', 'mv2_seat_pic_platea'], ['galleria', 'mv2_seat_pic_galleria']];
+            el.innerHTML = '<div style="font-weight:800;font-size:12px;margin:2px 0 4px;color:#374151;">' + esc(t('mv2_seat_pic_title')) + '</div>' +
+                '<div style="display:flex;gap:6px;margin-bottom:6px;">' + list.map(function (p) {
+                    return '<figure style="flex:1;min-width:0;margin:0;"><img data-pic="' + p[0] + '" src="' + DIR + 'teatro-' + p[0] + '.jpg" alt="" loading="lazy" onerror="spkPicGone(this)" style="width:100%;height:68px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in;border:' + (p[0] === zone ? '3px solid #c9971c' : '1px solid #e5e7eb') + ';">' +
+                        '<figcaption style="font-size:10.5px;color:#6b7280;margin-top:3px;text-align:center;' + (p[0] === zone ? 'font-weight:800;color:#8c640a;' : '') + '">' + esc(t(p[1])) + '</figcaption></figure>';
+                }).join('') + '</div>';
+        };
+        paintPics(null);
+        document.getElementById('spkScroll').addEventListener('click', function (e) {
+            var im = e.target.closest ? e.target.closest('img[data-pic]') : null;
+            if (!im) return;
+            var big = document.createElement('div');
+            big.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out;';
+            big.innerHTML = '<img src="' + im.src + '" style="max-width:100%;max-height:100%;border-radius:10px;">';
+            big.onclick = function () { big.remove(); };
+            document.body.appendChild(big);
+        });
 
         // make the whole map fit the screen width (phones); pinch to zoom is still possible
         var m = document.getElementById('spkMap');
@@ -70,6 +100,7 @@
         fit();
         var showSel = function () {
             document.getElementById('spkSel').textContent = sel ? window.seatLabel(sel) : '';
+            paintPics(sel ? (/^G[A-Z]-/.test(sel) ? 'galleria' : 'platea') : null);
             var b = document.getElementById('spkOk'); b.disabled = !sel; b.style.opacity = sel ? '1' : '.45';
         };
         if (current) { sel = current; showSel(); }

@@ -201,7 +201,7 @@ function renderCompetitionAdmin() {
     const tick = (entry, key) => `<input type="checkbox" ${entry[key] ? 'checked' : ''} ${compBusy || entry.withdrawn ? 'disabled' : ''} onchange="compSetFlag(${entry.id}, '${key}', this.checked)" style="width:16px; height:16px;">`;
     const row = (entry) => {
         const s = compStudent(entry.student_id) || { name: `#${entry.student_id}` };
-        const needsCat = entry.do_solo || entry.do_group;
+        const needsCat = entry.do_group;   // only the groups have a category; solo is one competition for everybody
         const catSel = !needsCat ? '<span style="color:var(--ink-faint);">—</span>'
             : `<select onchange="compSetCategory(${entry.id}, this.value)" ${compBusy || entry.fee_tx_id ? 'disabled' : ''} style="padding:4px 6px; font-size:0.85em;">
                 <option value="" ${!entry.category ? 'selected' : ''}>—</option>
@@ -256,7 +256,7 @@ function renderCompetitionAdmin() {
             <a class="btn btn-outline btn-sm" style="text-decoration:none;" href="comp/manifesto.pdf" target="_blank" rel="noopener">Rules PDF</a>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:14px; margin:12px 0 6px; font-size:0.88em;">
-            ${stat('Taking part', compParticipants().length)}${stat('Solo', `${solos.length} (A ${countCat(solos, 'A')}, B ${countCat(solos, 'B')})`)}
+            ${stat('Taking part', compParticipants().length)}${stat('Solo (one competition)', solos.length)}
             ${stat('Group', `${groupers.length} (A ${countCat(groupers, 'A')}, B ${countCat(groupers, 'B')})`)}${stat('Extra activity', acts.length)}${stat('Volunteers', compVolunteers().length)}
             ${noCat ? `<span style="color:var(--danger);">No category: <b>${noCat}</b></span>` : ''}
             ${locked ? `<span style="color:var(--success);">Fee charged: <b>${charged}/${feeEntries.length}</b></span>` : ''}
@@ -1136,9 +1136,9 @@ function compGuestsPrintPdf() {
 // ---------- song details: every song with song name, singer, label (a mix has many songs) ----------
 // One entry per solo dancer and per team with a group song.
 function compSongOwners() {
-    const solos = compSolos().map((e) => ({ kind: 'solo', id: e.id, who: (compStudent(e.student_id) || {}).name || '#' + e.student_id, cat: e.category || '', team: (compTeams.find((t) => t.id === e.team_id) || {}).name || '' }));
+    const solos = compSolos().map((e) => ({ kind: 'solo', id: e.id, who: (compStudent(e.student_id) || {}).name || '#' + e.student_id, cat: '', team: (compTeams.find((t) => t.id === e.team_id) || {}).name || '' }));   // solo has no category
     const groups = compTeams.filter((t) => compGroupers().some((x) => x.team_id === t.id)).map((t) => ({ kind: 'group', id: t.id, who: t.name, cat: t.category || '', team: '' }));
-    return solos.concat(groups).sort((a, b) => a.cat.localeCompare(b.cat) || a.kind.localeCompare(b.kind) || a.who.localeCompare(b.who));
+    return solos.concat(groups).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'solo' ? -1 : 1) || a.cat.localeCompare(b.cat) || a.who.localeCompare(b.who));
 }
 function compTracksOf(o) { return (compTracks || []).filter((t) => t.kind === o.kind && (o.kind === 'solo' ? t.entry_id === o.id : t.team_id === o.id)); }
 function compSongDetailsHtml() {
@@ -1148,7 +1148,7 @@ function compSongDetailsHtml() {
     const cell = 'padding:5px 8px; border-top:1px solid var(--border-soft, #eceef4); vertical-align:top;';
     const rows = owners.map((o) => {
         const tr = compTracksOf(o);
-        const who = `<td style="${cell} font-weight:600;" rowspan="${Math.max(1, tr.length)}">${escapeHtml(o.who)}<div style="color:var(--ink-faint); font-weight:400; font-size:0.85em;">${o.kind === 'solo' ? 'Solo' : 'Group'} · ${o.cat}${o.team ? ' · ' + escapeHtml(o.team) : ''}</div></td>`;
+        const who = `<td style="${cell} font-weight:600;" rowspan="${Math.max(1, tr.length)}">${escapeHtml(o.who)}<div style="color:var(--ink-faint); font-weight:400; font-size:0.85em;">${o.kind === 'solo' ? 'Solo' : 'Group · Category ' + o.cat}${o.team ? ' · ' + escapeHtml(o.team) : ''}</div></td>`;
         if (!tr.length) return `<tr>${who}<td colspan="5" style="${cell} color:var(--danger); font-weight:600;">details missing</td></tr>`;
         return tr.map((t, i) => `<tr>${i === 0 ? who : ''}<td style="${cell}">${i + 1}</td><td style="${cell}">${escapeHtml(t.title)}</td><td style="${cell}">${escapeHtml(t.singer)}</td><td style="${cell}">${escapeHtml(t.label)}</td><td style="${cell}">${escapeHtml(t.part || '')}</td></tr>`).join('');
     }).join('');
