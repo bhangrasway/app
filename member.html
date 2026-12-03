@@ -22,7 +22,9 @@
     try { if (!localStorage.getItem('bs_lang')) localStorage.setItem('bs_lang', 'it'); } catch {}
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="i18n.js?v=46"></script>
+<script src="i18n.js?v=57"></script>
+<script src="seatpick.js?v=2"></script>
+<script src="ticketjpg.js?v=7"></script>
 <script src="anagrafica.js?v=3"></script>
 <script src="pdfview.js?v=2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2365,6 +2367,7 @@ function compPickedLabelsFromEntry(e) {
 // 6-character code to show at the door (free entry, used once).
 let myCoupons = null;   // { eligible, max, coupons: [] }
 let couponBusy = false;
+let couponSeat = null;   // the seat chosen for the guest being added now, e.g. 'D-5'
 async function loadCouponCard() {
     const card = document.getElementById('couponCard');
     if (!card || !selectedMember) return;
@@ -2389,7 +2392,9 @@ function renderCouponCard() {
     const { coupons, family_code: fam } = myCoupons;
     const row = (c) => `<div style="display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--border-soft);">
         <div style="flex:1; min-width:0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())}${c.used ? ` <span style="color:var(--success); font-weight:600; font-size:0.85em;">✓ ${escapeHtml(t('mv2_cp_came'))}</span>` : ''}</div>
-        ${c.used ? '' : `<button class="btn btn-outline btn-sm" onclick="deleteCoupon(${c.id})" title="${escapeHtml(t('mv2_cp_remove'))}">×</button>`}
+        ${c.used ? '' : `<button class="btn btn-outline btn-sm" onclick="pickSeatForCoupon(${c.id})" style="${c.seat ? '' : 'border-color:var(--danger); color:var(--danger);'}">${escapeHtml(c.seat ? seatLabel(c.seat) : t('mv2_seat_choose'))}</button>
+        <button class="btn btn-outline btn-sm" onclick="deleteCoupon(${c.id})" title="${escapeHtml(t('mv2_cp_remove'))}">×</button>`}
+        ${c.used && c.seat ? `<span style="font-size:0.82em; color:var(--ink-soft);">${escapeHtml(seatLabel(c.seat))}</span>` : ''}
     </div>`;
     const inp = (id, ph) => `<input type="text" id="${id}" maxlength="40" placeholder="${escapeHtml(t(ph))}" style="flex:1; min-width:0; padding:9px 11px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.95em;">`;
     card.innerHTML = `
@@ -2405,7 +2410,9 @@ function renderCouponCard() {
             <button class="btn btn-outline btn-sm" onclick="copyFamilyCode()" id="copyCodeBtn">${escapeHtml(t('mv2_cp_copy'))}</button></div></div>` : ''}
         <div style="margin-top:10px; font-weight:700; font-size:0.9em;">${escapeHtml(t('mv2_cp_list_title', { n: coupons.length }))}</div>
         <div>${coupons.map(row).join('')}</div>
-        <div style="margin-top:10px; display:flex; gap:8px;">${inp('couponName', 'mv2_cp_name')}${inp('couponSurname', 'mv2_cp_surname')}
+        <div style="margin-top:10px; display:flex; gap:8px;">${inp('couponName', 'mv2_cp_name')}${inp('couponSurname', 'mv2_cp_surname')}</div>
+        <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+            <button class="btn btn-outline" id="couponSeatBtn" onclick="pickSeatForNew()" style="flex:1; min-width:0;">${escapeHtml(couponSeat ? seatLabel(couponSeat) : t('mv2_seat_choose'))}</button>
             <button class="btn btn-primary" onclick="addCoupon()" ${couponBusy ? 'disabled' : ''}>${escapeHtml(t('mv2_cp_add'))}</button></div>
         <p class="error-text" id="couponError"></p>`;
 }
@@ -2416,17 +2423,51 @@ async function addCoupon() {
     const err = document.getElementById('couponError');
     if (name.length < 2) { err.textContent = t('mv2_cp_bad_name'); return; }
     if (surname.length < 2) { err.textContent = t('mv2_cp_bad_surname'); return; }
+    // ONE person per ticket: no commas / & / "e" and no 3-word names (someone wrote 3 people in one ticket)
+    if (/,|;|&|\+|\/|\s(?:e|ed|and)\s/i.test(name + ' ' + surname) || name.split(/\s+/).length >= 3 || (name + ' ' + surname).split(/\s+/).length >= 5) { err.textContent = t('mv2_cp_one_person'); return; }
+    if (!couponSeat) { err.textContent = t('mv2_seat_needed'); return; }
     couponBusy = true;
     const { data, error } = await supabaseClient.rpc('add_my_coupon_by_phone', {
-        p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode, p_guest_name: name, p_guest_surname: surname
+        p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode, p_guest_name: name, p_guest_surname: surname, p_seat: couponSeat
     });
     couponBusy = false;
+    const ok = !error && data?.status === 'ok';
+    const failed = ok ? null : (data?.status || 'error');
+    if (ok || failed === 'seat_taken') couponSeat = null;   // new guest: choose again next time; the taken seat must be replaced
     await loadCouponCard();
-    if (error || data?.status !== 'ok') {
-        console.error('add_my_coupon_by_phone (has competition_guests_songs.sql been run?):', error || data);
+    if (!ok) {
+        console.error('add_my_coupon_by_phone (has competition_seat_pick.sql been run?):', error || data);
         const el = document.getElementById('couponError');
-        if (el) el.textContent = t(data?.status === 'hall_full' ? 'mv2_cp_hall_full' : data?.status === 'bad_surname' ? 'mv2_cp_bad_surname' : data?.status === 'bad_name' ? 'mv2_cp_bad_name' : 'mv2_comp_error');
+        if (el) el.textContent = t(failed === 'hall_full' ? 'mv2_cp_hall_full' : failed === 'seat_taken' ? 'mv2_seat_taken_err' : failed === 'seat_needed' ? 'mv2_seat_needed' : failed === 'bad_surname' ? 'mv2_cp_bad_surname' : failed === 'bad_name' ? 'mv2_cp_bad_name' : 'mv2_comp_error');
     }
+}
+// seat chooser: the taken seats are read fresh each time, so two families never pick the same one
+async function takenSeats() {
+    const { data } = await supabaseClient.rpc('comp_taken_seats');
+    return Array.isArray(data) ? data : [];
+}
+async function pickSeatForNew() {
+    const taken = await takenSeats();
+    openSeatPicker({ taken, current: couponSeat, onPick: (seat) => {
+        couponSeat = seat;
+        const b = document.getElementById('couponSeatBtn'); if (b) b.textContent = seatLabel(seat);   // keep the typed name
+        const er = document.getElementById('couponError'); if (er) er.textContent = '';
+    } });
+}
+async function pickSeatForCoupon(id) {
+    const c = (myCoupons?.coupons || []).find((x) => x.id === id);
+    const taken = await takenSeats();
+    openSeatPicker({ taken, current: c ? c.seat : null, onPick: async (seat) => {
+        const { data, error } = await supabaseClient.rpc('set_my_coupon_seat_by_phone', {
+            p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode, p_coupon_id: id, p_seat: seat
+        });
+        await loadCouponCard();
+        if (error || data?.status !== 'ok') {
+            console.error('set_my_coupon_seat_by_phone (has competition_seat_pick.sql been run?):', error || data);
+            const el = document.getElementById('couponError');
+            if (el) el.textContent = t(data?.status === 'seat_taken' ? 'mv2_seat_taken_err' : 'mv2_comp_error');
+        }
+    } });
 }
 async function deleteCoupon(id) {
     if (couponBusy || !confirm(t('mv2_cp_remove_confirm'))) return;
@@ -2436,11 +2477,21 @@ async function deleteCoupon(id) {
     loadCouponCard();
 }
 // Send the family QR on WhatsApp (the link opens the big QR page)
-function shareFamily() {
-    const fam = myCoupons && myCoupons.family_code;
-    if (!fam) return;
-    const text = t('mv2_cp_msg', { name: '', code: fam, link: ticketLink(fam) }).replace('  ', ' ');
-    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+// "Invia su WhatsApp": only the ticket picture (JPG), no text, no link. Phones open the share sheet with the picture (choose WhatsApp);
+// a computer saves the picture and opens WhatsApp so it can be attached.
+async function shareFamily() {
+    const file = await familyTicketFile();
+    if (!file) return;
+    try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    saveFile(file);
+    alert(t('mv2_cp_wa_attach'));
+    window.open('https://wa.me/', '_blank', 'noopener');
+}
+function saveFile(file) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 function copyFamilyCode() {
     const fam = myCoupons && myCoupons.family_code;
@@ -2449,27 +2500,23 @@ function copyFamilyCode() {
     try { navigator.clipboard.writeText(fam).then(done, done); } catch (e) { done(); }
 }
 // Download the QR as a picture (or share it as a picture where the phone allows it)
-async function downloadFamilyQr() {
+async function familyTicketFile() {
+    // the whole ticket as a picture (same design as ticket.html: logo, QR, code, every guest with the seat)
     const fam = myCoupons && myCoupons.family_code;
-    if (!fam) return;
+    if (!fam) return null;
     const q = qrcode(0, 'M'); q.addData(fam); q.make();
-    const n = q.getModuleCount(), cell = 12, quiet = 4, size = (n + 2 * quiet) * cell, textH = 70;
-    const cv = document.createElement('canvas'); cv.width = size; cv.height = size + textH;
-    const cx = cv.getContext('2d');
-    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
-    cx.fillStyle = '#000';
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) cx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
-    cx.fillStyle = '#141a3a'; cx.font = 'bold 34px system-ui, sans-serif'; cx.textAlign = 'center';
-    cx.fillText(fam, size / 2, size + 18);
-    cx.font = '20px system-ui, sans-serif'; cx.fillStyle = '#6e7496';
-    cx.fillText('Inter Academy Competition 2027 · 31 Jan · Teatro, Pontevico', size / 2, size + 50);
-    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-    const file = new File([blob], 'bhangra-sway-family-qr.png', { type: 'image/png' });
+    const seats = (myCoupons.coupons || []).map((c) => ({ name: (c.guest_name + ' ' + (c.guest_surname || '')).trim(), seat: c.seat || '' }));
+    const blob = await drawTicketJpg({ code: fam, qr: { n: q.getModuleCount(), dark: (r, c) => q.isDark(r, c) }, seats: seats.map((g) => ({ seat: g.seat ? g.seat.replace('-', ' ') : '', name: g.name })) });
+    if (!blob) { alert(t('mv2_comp_error')); return null; }
+    return new File([blob], 'biglietto-' + fam + '.jpg', { type: 'image/jpeg' });
+}
+async function downloadFamilyQr() {
+    const file = await familyTicketFile();
+    if (!file) return;
     try {
-        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: t('mv2_cp_msg', { name: '', code: fam, link: ticketLink(fam) }) }); return; }
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
     } catch (e) { if (e && e.name === 'AbortError') return; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    saveFile(file);
 }
 
 // Songs: the dancer's solo song, and the team song (any team member, last

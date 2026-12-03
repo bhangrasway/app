@@ -40,7 +40,7 @@ const IT = {
     'Energy': 'Energia', 'Technique': 'Tecnica', 'Rhythm': 'Ritmo', 'Expression': 'Espressione', 'Costume': 'Costume',
     'Sync': 'Sincronia', 'Formations': 'Formazioni',
     'Judge 1': 'Giudice 1', 'Judge 2': 'Giudice 2', 'Judge 3': 'Giudice 3',
-    'Solo': 'Assolo', 'Group round': 'Gruppo', 'Category': 'Categoria', 'minutes': 'minuti',
+    'Solo': 'Da Solo', 'Group round': 'Gruppo', 'Category': 'Categoria', 'minutes': 'minuti',
     'Judges break': 'Pausa giudici', 'Break': 'Pausa', 'Kids special show': 'Spettacolo dei bambini',
     'All done. Thank you!': 'Finito. Grazie!', 'Waiting to start': 'In attesa dell’inizio',
     'This performance is disqualified: no scores needed.': 'Questa esibizione è squalificata: niente voti.',
@@ -59,7 +59,7 @@ const IT = {
     'In the real competition the coach does this.': 'Nella gara vera lo fa l’insegnante.',
     'Done practising: go to real scoring': 'Prova finita: vai ai voti veri',
     'First time? Practice with fake dancers': 'Prima volta? Prova con ballerini finti',
-    'Ranking': 'Classifica', 'Solo ranking': 'Classifica assolo', 'Group ranking': 'Classifica gruppi', 'Category': 'Categoria',
+    'Ranking': 'Classifica', 'Solo ranking': 'Classifica da Solo', 'Group ranking': 'Classifica gruppi', 'Category': 'Categoria',
     "Ranked by YOUR scores only. Other judges' scores are not shown.": 'Classifica in base ai TUOI voti. I voti degli altri giudici non si vedono.', 'Nothing scored yet.': 'Ancora nessun voto completo.',
     'Live scoring': 'Voti in diretta', 'My scores': 'I miei voti', 'No scores given yet.': 'Nessun voto dato finora.',
     'Total': 'Totale', 'in progress': 'in corso', 'not sent': 'non inviato', 'sent': 'inviato',
@@ -105,7 +105,7 @@ if (ROLE === 'projector') { document.body.classList.add('projector'); document.g
 setTimeout(() => renderLangSwitch(), 0);
 
 // Name shown on every screen and printed paper: brand + competition (the title saved in the database is not used)
-const COMP_BRAND = 'Bhangra Sway', COMP_NAME = 'Inter Academy Competition 2027', COMP_PARTNER = 'GB Events';   // in collaboration with GB Events (its logo is added later, from Control)
+const COMP_BRAND = 'Bhangra Sway', COMP_NAME = 'Inter Academy Competition 2027', COMP_PARTNER = 'Punjabi Cinema Italy & G&B Entertainment';   // in collaboration with: one company, two logos kept together in comp/partner.png
 // Age from an Italian codice fiscale (null when it cannot be read)
 function ageFromCf(cf) {
     const m = /^[A-Z]{6}(\d\d)([ABCDEHLMPRST])(\d\d)/i.exec(String(cf || '').trim());
@@ -199,8 +199,9 @@ function demoPreset(s, preset) {
     if (preset === 'reveal') {
         const r = S.computeResults({ slots: s.slots, scores: s.scores, teams: s.teams, gap: 0 });
         const cats = {};
-        ['B', 'A'].forEach((c) => { cats[c] = { teams: r[c].teams.map((t) => ({ pos: t.opt1, name: t.name })), solos: r[c].solos.filter((x) => x.opt1).map((x) => ({ pos: x.opt1, name: x.name, team: x.teamName })) }; });
-        s.live.revealed = { option: 1, cats, at: new Date().toISOString(), step: Number(params.get('step')) || 0, shown: params.has('shown') ? Number(params.get('shown')) : 0 };   // practice: starts empty, &step=&shown= jump ahead
+        ['B', 'A'].forEach((c) => { cats[c] = { teams: r[c].teams.map((t) => ({ pos: t.opt1, name: t.name })) }; });
+        const solo = r.solo.solos.filter((x) => x.opt1).map((x) => ({ pos: x.opt1, name: x.name, team: x.teamName }));
+        s.live.revealed = { option: 1, cats, solo, at: new Date().toISOString(), step: Number(params.get('step')) || 0, shown: params.has('shown') ? Number(params.get('shown')) : 0 };   // practice: starts empty, &step=&shown= jump ahead
     }
 }
 let demoPresetDone = false;
@@ -232,7 +233,7 @@ const demo = {
         }
         s.submitted = s.submitted || {};
         s.live = { ...s.live, door_coupons: Object.values(s.families || demoFamilies()).flatMap((f) => f.guests).filter((g) => g.in).length, door_cash: (s.walkins || []).length };
-        return { ...s, walkins: s.walkins || [], participants: (s.entries || []).filter((e) => e.do_solo || e.do_group || e.do_activity).map((e) => e.name).filter(Boolean).sort(), serverOffset: 0, guests: (() => { const all = Object.values(s.families || demoFamilies()).flatMap((f) => f.guests); return { invited: all.length, came: all.filter((g) => g.in).length, capacity: 250, participants: 61 }; })(),
+        return { ...s, walkins: s.walkins || [], participants: (s.entries || []).filter((e) => e.do_solo || e.do_group || e.do_activity).map((e) => e.name).filter(Boolean).sort(), serverOffset: 0, guests: (() => { const all = Object.values(s.families || demoFamilies()).flatMap((f) => f.guests); return { invited: all.length, came: all.filter((g) => g.in).length, capacity: 218, participants: 61 }; })(),
             myScores: JUDGE_NO ? Object.fromEntries(Object.entries(s.scores).map(([k, v]) => [k, v[JUDGE_NO] || {}])) : null,
             mySubmitted: JUDGE_NO ? Object.keys(s.submitted).filter((k) => s.submitted[k][JUDGE_NO]).map(Number) : null,
             judgeName: JUDGE_NO ? s.judgeNames[JUDGE_NO] : null };
@@ -355,7 +356,7 @@ const real = {
         return {
             event, live: live.data || { phase: 'idle', door_cash: 0, door_free: 0 }, scores: sc, submitted: sent, serverOffset: 0,
             teams: teams.data || [],
-            guests: coup.error ? null : { invited: (coup.data || []).length, came: (coup.data || []).filter((c) => c.used_at).length, capacity: Number((event.settings || {}).capacity) || 250,
+            guests: coup.error ? null : { invited: (coup.data || []).length, came: (coup.data || []).filter((c) => c.used_at).length, capacity: Number((event.settings || {}).capacity) || 218,
                 participants: (entries.data || []).filter((e) => !e.withdrawn && (e.do_solo || e.do_group || e.do_activity || e.do_volunteer)).length },
             entries: (entries.data || []).map((e) => { const stu = e.students || {}; const cf = stu.codicefiscale ?? stu.codice_fiscale ?? stu.codiceFiscale; return { ...e, name: stu.name || '?', parent: stu.parentname ?? stu.parent_name ?? stu.parentName ?? '', age: ageFromCf(cf) ?? (stu.age != null ? Number(stu.age) : null) }; }),
             slots: (slots.data || []).map((s) => {
@@ -475,7 +476,7 @@ function slotTitle(s) {
 }
 function slotSub(s) {
     if (!s) return '';
-    if (s.kind === 'solo') return `${tr('Solo')} · ${s.team_id ? teamName(s.team_id) + ' · ' : ''}${tr('Category')} ${s.category}`;
+    if (s.kind === 'solo') return `${tr('Solo')}${s.team_id ? ' · ' + teamName(s.team_id) : ''}`;
     if (s.kind === 'group') return `${tr('Group round')} · ${tr('Category')} ${s.category}`;
     if (s.kind === 'break') return s.minutes ? `${s.minutes} ${tr('minutes')}` : '';
     if (s.kind === 'kids' && /^Guest performance/.test(s.label || '')) return s.minutes ? `${s.minutes} ${tr('minutes')}` : '';
@@ -629,7 +630,7 @@ const C = window.CompControl = {
     revealStep(n) {
         const cur = (st.live || {}).revealed;
         if (!cur) return;
-        return act(() => backend.setLive({ revealed: { ...cur, step: Math.max(0, Math.min(3, n)), shown: 0 } }));
+        return act(() => backend.setLive({ revealed: { ...cur, step: Math.max(0, Math.min(2, n)), shown: 0 } }));
     },
     // One click = one more winner on the projector (3rd, then 2nd, then 1st); then the next screen starts empty.
     nextWinner() {
@@ -637,7 +638,7 @@ const C = window.CompControl = {
         if (!cur) return;
         const sc = revealScreen(cur, cur.step);
         if (sc.shown < sc.positions.length) return act(() => backend.setLive({ revealed: { ...cur, step: sc.step, shown: sc.shown + 1 } }));
-        if (sc.step < 3) return act(() => backend.setLive({ revealed: { ...cur, step: sc.step + 1, shown: 0 } }));
+        if (sc.step < 2) return act(() => backend.setLive({ revealed: { ...cur, step: sc.step + 1, shown: 0 } }));
     },
     backWinner() {
         const cur = (st.live || {}).revealed;
@@ -650,8 +651,8 @@ const C = window.CompControl = {
     buildOrder() {
         // Only after the teams are locked: making the order closes registration.
         if (st.event.status === 'registration') { alert('Registration is still open. Lock the teams first (admin → Performances → "Lock teams + charge fee"), then make the running order.'); return; }
-        const noCat = (st.entries || []).filter((e) => !e.withdrawn && (e.do_solo || e.do_group) && !e.category);
-        if (noCat.length) { alert('These people have no category (A or B) yet, set it in admin first: ' + noCat.map((e) => e.name).join(', ')); return; }
+        const noCat = (st.entries || []).filter((e) => !e.withdrawn && e.do_group && !e.category);
+        if (noCat.length) { alert('These people have no category (A or B) yet, needed for the groups, set it in admin first: ' + noCat.map((e) => e.name).join(', ')); return; }
         if (!confirm(st.slots.length ? 'Make a NEW running order (new lottery)? The current order and any scores are replaced.' : 'Make the running order now? Songs can no longer be changed by the dancers after this.')) return;
         return act(() => backend.buildOrder(st));
     },
@@ -688,23 +689,20 @@ function revealSnapshot() {
     const r = results();
     const cats = {};
     ['B', 'A'].forEach((c) => {
-        cats[c] = {
-            teams: r[c].teams.filter((t) => !t.disqualified && t.opt1).map((t) => ({ pos: teamPos(t, option), name: t.name })),
-            solos: r[c].solos.filter((x) => x.opt1).map((x) => ({ pos: teamPos(x, option), name: x.name, team: x.teamName }))
-        };
+        cats[c] = { teams: r[c].teams.filter((t) => !t.disqualified && t.opt1).map((t) => ({ pos: teamPos(t, option), name: t.name })) };
     });
-    return { option, cats, at: new Date().toISOString() };
+    const solo = r.solo.solos.filter((x) => x.opt1).map((x) => ({ pos: teamPos(x, option), name: x.name, team: x.teamName }));
+    return { option, cats, solo, at: new Date().toISOString() };
 }
 
-// The results screen the projector shows: step 0 B solo, 1 B group, 2 A solo, 3 A group.
+// The results screen the projector shows: step 0 solo (all dancers together), 1 B group, 2 A group.
 // positions = the podium places of that screen, lowest first (3rd, 2nd, 1st); `shown` of them are revealed.
 // (shown missing = old style: everything at once.)
-const REVEAL_STEPS = ['B solo', 'B group', 'A solo', 'A group'];
+const REVEAL_STEPS = ['Solo', 'B group', 'A group'];
 function revealScreen(rev, step) {
-    const stp = Math.max(0, Math.min(3, step || 0));
-    const cat = stp < 2 ? 'B' : 'A', solo = stp % 2 === 0;
-    const c = (rev.cats || {})[cat] || {};
-    const rows = (solo ? (c.solos || []) : (c.teams || [])).filter((t) => t.pos <= 3);
+    const stp = Math.max(0, Math.min(2, step || 0));
+    const solo = stp === 0, cat = stp === 1 ? 'B' : stp === 2 ? 'A' : '';
+    const rows = (solo ? (rev.solo || []) : (((rev.cats || {})[cat] || {}).teams || [])).filter((t) => t.pos <= 3);
     const positions = [...new Set(rows.map((t) => t.pos))].sort((a, b) => b - a);
     const shown = rev.shown == null ? positions.length : Math.max(0, Math.min(positions.length, rev.shown));
     return { step: stp, cat, solo, rows, positions, shown };
@@ -720,7 +718,7 @@ function renderControl() {
     // The lists (volunteers, judges, sponsors, guests) can be filled in before the running order exists
     if (!st.slots.length && ctrlTab !== 'certs') {
         body = `<div class="card"><h3 style="margin-top:0;">Running order</h3>
-            <p class="muted">No running order yet. When the teams are locked and the songs are in, make it here: a lottery inside each category, B first, never two dancers of the same team one after the other, no breaks.</p>
+            <p class="muted">No running order yet. When the teams are locked and the songs are in, make it here: one lottery for all the solos (no category), then the groups (B first, then A), never two dancers of the same team one after the other, no breaks.</p>
             ${st.event.status === 'registration'
                 ? `<p style="color:#ffb3b1; font-weight:700;">Registration is still open. Lock the teams in admin first; then the running order can be made here.</p>`
                 : `<button class="btn primary" onclick="CompControl.buildOrder()" ${DEMO ? 'disabled' : ''}>Make running order (lottery)</button>`}</div>`;
@@ -748,14 +746,14 @@ function judgeDots(cur) {
         return `<span class="badge ${cls}">Judge ${j}: ${sent ? 'sent' : n === need.length ? 'filled, not sent yet' : n ? `still filling (${n} of ${need.length})` : 'not started'}</span>`;
     }).join(' ');
 }
-// Who is ahead right now (all 3 judges' scores in): top 3 solos and top 3 teams per category.
+// Who is ahead right now (all 3 judges' scores in): top 3 solos (all together) and top 3 teams per category.
 function leadersNow() {
     const r = results();
     const out = [];
+    const solos = r.solo.solos.filter((x) => x.complete && !x.disqualified && x.opt1 && x.opt1 <= 3).map((x) => ({ pos: x.opt1, name: x.name, sub: x.teamName, pts: `${x.soloTotal}/40` }));
+    if (solos.length) out.push({ title: 'Solo', rows: solos });
     ['B', 'A'].forEach((cat) => {
-        const solos = r[cat].solos.filter((x) => x.complete && !x.disqualified && x.opt1 && x.opt1 <= 3).map((x) => ({ pos: x.opt1, name: x.name, sub: x.teamName, pts: `${x.soloTotal}/40` }));
         const teams = r[cat].teams.filter((t) => t.complete && !t.disqualified && t.opt1 <= 3).map((t) => ({ pos: t.opt1, name: t.name, sub: '', pts: `${t.group}/50` }));
-        if (solos.length) out.push({ title: `Category ${cat} · Solo`, rows: solos });
         if (teams.length) out.push({ title: `Category ${cat} · Group`, rows: teams });
     });
     return out;
@@ -848,12 +846,12 @@ function controlOrder(cur) {
         </div>`).join('')}</div>`;
 }
 function controlResults(set) {
-    const r = results()[resCat];
+    const R = results(), r = R[resCat], solos = R.solo.solos;
     const option = Number(set.option || 1);
     const gap = effGap(set);
-    const incomplete = r.solos.filter((s) => !s.complete && !s.disqualified).length + r.teams.filter((t) => !t.complete).length;
+    const incomplete = solos.filter((s) => !s.complete && !s.disqualified).length + r.teams.filter((t) => !t.complete).length;
     return `<div class="card" style="margin-bottom:14px; display:flex; flex-wrap:wrap; gap:14px; align-items:center;">
-            <div class="seg">${['B', 'A'].map((c) => `<button class="${resCat === c ? 'on' : ''}" onclick="CompControl.cat('${c}')">Category ${c}</button>`).join('')}</div>
+            <div class="seg">${['B', 'A'].map((c) => `<button class="${resCat === c ? 'on' : ''}" onclick="CompControl.cat('${c}')">Group category ${c}</button>`).join('')}</div>
             <div class="seg">${[1, 2].map((o) => `<button class="${option === o ? 'on' : ''}" onclick="CompControl.option(${o})">Option ${o}</button>`).join('')}</div>
             <div style="display:flex; align-items:center; gap:6px;"><span class="faint" style="font-size:.82em; font-weight:700;">Option 2 gap</span><div class="seg">${[0, 0.5, 1, 2].map((g) => `<button class="${gap === g ? 'on' : ''}" onclick="CompControl.gap(${g})">${g}</button>`).join('')}</div></div>
             <div style="margin-left:auto; display:flex; gap:8px;">
@@ -864,12 +862,12 @@ function controlResults(set) {
             const rev = st.live.revealed, sc = revealScreen(rev, rev.step);
             const place = (p) => ({ 1: '1st', 2: '2nd', 3: '3rd' }[p]);
             const more = sc.shown < sc.positions.length;
-            const label = more ? 'Show ' + place(sc.positions[sc.shown]) + ' place' : sc.step < 3 ? 'Next: ' + REVEAL_STEPS[sc.step + 1] + ' ▶' : 'All shown ✓';
+            const label = more ? 'Show ' + place(sc.positions[sc.shown]) + ' place' : sc.step < 2 ? 'Next: ' + REVEAL_STEPS[sc.step + 1] + ' ▶' : 'All shown ✓';
             const names = sc.rows.filter((t) => t.pos === sc.positions[sc.shown]).map((t) => t.name).join(', ');
             return `<div class="card" style="margin-bottom:14px;"><div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;"><b>Projector shows</b>
                 <div class="seg">${REVEAL_STEPS.map((l, i) => `<button class="${sc.step === i ? 'on' : ''}" onclick="CompControl.revealStep(${i})">${l}</button>`).join('')}</div>
                 <button class="btn" onclick="CompControl.backWinner()">◀ Back</button>
-                <button class="btn primary" style="font-size:1.05em;" ${!more && sc.step >= 3 ? 'disabled' : ''} onclick="CompControl.nextWinner()">${label}</button></div>
+                <button class="btn primary" style="font-size:1.05em;" ${!more && sc.step >= 2 ? 'disabled' : ''} onclick="CompControl.nextWinner()">${label}</button></div>
                 <div class="faint" style="font-size:.85em; margin-top:8px;">${REVEAL_STEPS[sc.step]}: ${sc.shown} of ${sc.positions.length} places shown. ${more && names ? 'Next on the screen: <b>' + esc(names) + '</b>.' : ''} No timer: the projector only changes when you click.</div></div>`;
         })() : ''}
         ${incomplete ? `<div class="card" style="border-color:var(--red); margin-bottom:14px; color:#ffb3b1;">${incomplete} performance(s) do not have all 3 judges' scores yet.</div>` : ''}
@@ -879,9 +877,9 @@ function controlResults(set) {
                 ${r.teams.map((t) => `<tr><td style="font-weight:900; color:var(--gold); font-size:1.15em;">${t.disqualified ? 'DQ' : (t.opt1 ? ordinal(teamPos(t, option)) : '-')}</td><td style="font-weight:800;">${esc(t.name)}</td><td>${t.group}</td><td style="font-weight:800;">${t.score}</td></tr>`).join('')}</table>
                 <p class="faint" style="font-size:.8em; margin-bottom:0;">Team = group round only (solo is separate). Option 1: exact order, equal scores share. Option 2: within ${gap} point(s) of the top share the position.</p></div>
         </div>
-        <div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Solos · Category ${resCat}</h3>
+        <div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Solos · all dancers together</h3>
             <table><tr><th>Pos</th><th>Dancer</th><th>Team</th><th>Solo /40</th><th>Expression</th><th></th></tr>
-            ${r.solos.map((s, i) => `<tr style="${s.disqualified ? 'opacity:.45;' : ''}"><td style="font-weight:900; color:var(--gold);">${s.opt1 ? ordinal(teamPos(s, option)) : ''}</td><td style="font-weight:700;">${esc(s.name)}</td><td class="muted">${esc(s.teamName)}</td><td style="font-weight:800;">${s.soloTotal}</td><td>${s.expression}</td><td>${s.disqualified ? '<span class="badge bad">DQ</span>' : s.complete ? '' : `<span class="badge bad">${s.judges}/3 judges</span>`}</td></tr>`).join('')}</table></div>`;
+            ${solos.map((s, i) => `<tr style="${s.disqualified ? 'opacity:.45;' : ''}"><td style="font-weight:900; color:var(--gold);">${s.opt1 ? ordinal(teamPos(s, option)) : ''}</td><td style="font-weight:700;">${esc(s.name)}</td><td class="muted">${esc(s.teamName)}</td><td style="font-weight:800;">${s.soloTotal}</td><td>${s.expression}</td><td>${s.disqualified ? '<span class="badge bad">DQ</span>' : s.complete ? '' : `<span class="badge bad">${s.judges}/3 judges</span>`}</td></tr>`).join('')}</table></div>`;
 }
 // One trophy per person. A win (solo podium place, or a place of a podium team,
 // each member of it) = a big trophy; everybody else one small; a winner gets no small.
@@ -1048,14 +1046,14 @@ function makeTrophyListPdf() {
     // one row per person
     const rows = td.entries.filter((e) => e.do_solo || e.do_group || e.do_activity).map((e) => {
         const slot = st.slots.find((x) => x.kind === 'solo' && x.entry_id === e.id);
-        const sRes = slot ? ((r[e.category] || {}).solos || []).find((x) => x.slotId === slot.id) : null;
+        const sRes = slot ? ((r.solo || {}).solos || []).find((x) => x.slotId === slot.id) : null;
         const tRes = e.do_group && e.team_id ? ((r[e.category] || {}).teams || []).find((x) => x.teamId === e.team_id) : null;
         const soloTxt = !e.do_solo ? '' : (sRes && sRes.judges ? `${fmt(sRes.soloTotal)}/40` + (posOf(sRes) ? ` · ${ordinal(posOf(sRes))}` : '') : 'no score');
         const groupTxt = !e.do_group ? (!e.do_solo && e.do_activity ? 'Extra activity' : '') : (tRes ? `${teamName(e.team_id)} · ${tRes.complete || tRes.group ? fmt(tRes.group) + '/50' : 'no score'}` + (posOf(tRes) && tRes.group ? ` · ${ordinal(posOf(tRes))}` : '') : 'no team');
         const wins = td.big.filter((b) => b.person === e.id).map((b) => ({ place: b.place, text: `${SIZE[b.place]} (${b.why.replace(/ \(.*\)$/, '')})` }));
         const trophies = wins.length ? wins.slice() : ((e.do_solo || e.do_group) ? [{ place: 0, text: 'PARTICIPANT' }] : []);
         if (e.do_activity) trophies.push({ place: 4, text: 'EXTRA ACTIVITY' });
-        return { name: entryName(e), cat: e.category || '', soloTxt, groupTxt, trophies };
+        return { name: entryName(e), cat: e.do_group ? (e.category || '') : '', soloTxt, groupTxt, trophies };
     }).sort((a, b) => a.name.localeCompare(b.name));
     if (!rows.length) { alert('Nobody is registered yet.'); return; }
 
@@ -1088,7 +1086,7 @@ function makeTrophyListPdf() {
     // ---- the rules ----
     bar('KIVE KAMM KARDA HAI', NAVY);
     para('1.  Trophy de 3 size ne podium layi: 1st place = LARGEST, 2nd place = MEDIUM, 3rd place = SMALL.', 10.5, NAVY);
-    para('2.  SOLO: har category (A te B) ch top 3 dancers nu ik-ik trophy.', 10.5, NAVY);
+    para('2.  SOLO: sab solo dancers ikko competition ch (koi category nahi), top 3 dancers nu ik-ik trophy.', 10.5, NAVY);
     para('3.  GROUP: har category ch top 3 teams. Jitan wali team da HAR member apni alag trophy lainda hai (team ch 8 hon taan 8 trophies).', 10.5, NAVY);
     para('4.  Je koi solo vi jitte te group vi jitte, ohnu 2 trophies milde ne.', 10.5, NAVY);
     para('5.  Jo kuj nahi jitda, ohnu ik PARTICIPANT trophy. Solo + group karan wale nu vi sirf ik. Jitan wale nu participant vakhri nahi.', 10.5, NAVY);
@@ -1132,17 +1130,17 @@ function makeTrophyListPdf() {
     if (chk.unscored) para(chk.unscored + ' performance nu abhi poore score nahi mile, isliye sankhya badal sakdi hai.', 9, [110, 116, 150], 5);
     y += 2;
 
-    // ---- handing-out order, as decided: for each screen (B solo, B group, A solo, A group) 3rd, 2nd, 1st; then the participants ----
+    // ---- handing-out order, as decided: for each screen (solo, B group, A group) 3rd, 2nd, 1st; then the participants ----
     const ROW_H = 6.6, RIGHT = W - M;
     const placeWord = (p) => ({ 1: '1st', 2: '2nd', 3: '3rd' }[p]);
     const need = (h) => { if (y + h > H - M - 4) { doc.addPage(); y = M; } };
     const chip = (place, x, yy) => { doc.setFillColor(...SIZE_COLOR[place]); doc.circle(x, yy - 1.2, 1.7, 'F'); };
     const memberNames = (teamId) => td.entries.filter((e) => e.do_group && e.team_id === teamId).map(entryName).sort((p, q) => p.localeCompare(q));
-    [['B', true], ['B', false], ['A', true], ['A', false]].forEach(([cat, solo]) => {
+    [['', true], ['B', false], ['A', false]].forEach(([cat, solo]) => {
         const list = solo
-            ? ((r[cat] || {}).solos || []).filter((x) => x.opt1 && posOf(x) <= 3)
+            ? ((r.solo || {}).solos || []).filter((x) => x.opt1 && posOf(x) <= 3)
             : ((r[cat] || {}).teams || []).filter((x) => !x.disqualified && x.opt1 && posOf(x) <= 3);
-        bar('CATEGORY ' + cat + ' · ' + (solo ? 'SOLO' : 'GROUP') + (list.length ? '' : ' · nobody ranked yet'), cat === 'B' ? [0, 150, 136] : [229, 57, 112]);
+        bar((solo ? 'SOLO' : 'CATEGORY ' + cat + ' · GROUP') + (list.length ? '' : ' · nobody ranked yet'), solo ? NAVY : cat === 'B' ? [0, 150, 136] : [229, 57, 112]);
         [3, 2, 1].forEach((place) => {
             list.filter((x) => posOf(x) === place).forEach((x) => {
                 const size = SIZE[place];
@@ -1214,11 +1212,34 @@ function makeTrophyListPdf() {
 }
 
 // ---------------- certificates (jsPDF) ----------------
-// Look: ivory page, navy + gold (the colours of the Bhangra Sway logo), a big logo in front at the top and as a
-// faint watermark, a seal (rosette with the place, or a star), and the sponsors' logos small at the bottom right.
+// Look: ivory page, a double fine gold frame with square corners, navy + gold (the colours of the Bhangra Sway logo), a big logo in front at the top and as a faint watermark,
+// the collaborators' logos at the bottom.
 const CERT_NAVY = [20, 26, 58], CERT_GOLD = [201, 151, 28], CERT_GOLD_DARK = [140, 100, 10], CERT_GRAY = [110, 116, 150];
 const CERT_PLACE_COLOR = { 1: [212, 160, 23], 2: [150, 158, 175], 3: [176, 112, 64] };
 const imgFormat = (data) => (/^data:image\/jpe?g/i.test(data) ? 'JPEG' : 'PNG');
+
+// Fonts of the certificate (files in /fonts, loaded once). If they cannot be loaded the PDF falls back to Helvetica / Times.
+const CERT_FONT_FILES = [['Cinzel-Bold.ttf', 'Cinzel', 'bold'], ['GreatVibes-Regular.ttf', 'GreatVibes', 'normal'], ['CormorantGaramond-SemiBold.ttf', 'Cormorant', 'normal'], ['CormorantGaramond-SemiBoldItalic.ttf', 'Cormorant', 'italic']];
+let certFontCache = null;
+async function certFonts(doc) {
+    try {
+        if (!certFontCache) {
+            certFontCache = Promise.all(CERT_FONT_FILES.map(async ([file]) => {
+                const r = await fetch('fonts/' + file + '?v=1');
+                if (!r.ok) throw new Error('font ' + file);
+                const b = new Uint8Array(await r.arrayBuffer());
+                let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+                return btoa(bin);
+            }));
+        }
+        const data = await certFontCache;
+        CERT_FONT_FILES.forEach(([file, fam, style], i) => { doc.addFileToVFS(file, data[i]); doc.addFont(file, fam, style); });
+        return { head: ['Cinzel', 'bold'], script: ['GreatVibes', 'normal'], serif: ['Cormorant', 'normal'], serifI: ['Cormorant', 'italic'], custom: true };
+    } catch (e) {
+        console.warn('certificate fonts not loaded', e); certFontCache = null;
+        return { head: ['helvetica', 'bold'], script: ['times', 'bolditalic'], serif: ['helvetica', 'normal'], serifI: ['times', 'italic'], custom: false };
+    }
+}
 
 // Pictures needed for the PDF: our logo (from the site) and the sponsor logos (from the database).
 async function certAssets() {
@@ -1242,7 +1263,7 @@ async function certAssets() {
     }
     let partner = null;
     const pl = partnerLogo();
-    if (pl) { try { const data = pl.data || await toData(songUrl(pl.path)); partner = { data, ...(await dims(data)) }; } catch (e) { console.warn('partner logo not loaded', e); } }
+    if (pl) { try { const data = pl.data || await toData(partnerLogoSrc(pl)); partner = { data, ...(await dims(data)) }; } catch (e) { console.warn('partner logo not loaded', e); } }
     return { logo, sponsors, partner };
 }
 
@@ -1261,25 +1282,18 @@ function certDiamond(doc, x, y, r, color) {
     doc.setFillColor(...color); doc.lines([[r, r], [-r, r], [-r, -r], [r, -r]], x, y - r, [1, 1], 'F', true);
 }
 
-// One certificate page. title: '1st Place' kinds / 'Certificate of Participation' / 'Thank You'.
+// One certificate page (in Italian). title: 'Solo 1° Posto' kinds / 'Partecipazione' / 'Ringraziamento'. parent: the whole line, e.g. 'figlia di Harpreet Kaur'.
+// Look: ivory page, a double fine gold frame with square corners, navy + gold (the colours of the Bhangra Sway logo), a big logo in front at the top and as a faint watermark, the collaborators' logos at the bottom.
 function certPage(doc, A, W, H, title, name, line1, line2, date, first, parent) {
     if (!first) doc.addPage();
-    const place = Number((title.match(/(\d)(?:st|nd|rd)/) || [])[1]) || 0;
-    const kind = place ? 'ACHIEVEMENT' : /Participation/i.test(title) ? 'PARTICIPATION' : 'APPRECIATION';
-    const accent = place ? CERT_PLACE_COLOR[place] || CERT_GOLD : CERT_GOLD;
+    const place = Number((title.match(/(\d)°/) || [])[1]) || 0;
+    const kind = place ? 'DI MERITO' : /Partecipazione/i.test(title) ? 'DI PARTECIPAZIONE' : 'DI RICONOSCIMENTO';
     const cx = W / 2;
-    // page + frame
-    doc.setFillColor(253, 251, 245); doc.rect(0, 0, W, H, 'F');
-    doc.setDrawColor(...CERT_NAVY); doc.setLineWidth(0.5); doc.rect(7, 7, W - 14, H - 14);
-    doc.setDrawColor(...CERT_GOLD); doc.setLineWidth(1.8); doc.rect(10, 10, W - 20, H - 20);
-    doc.setDrawColor(...CERT_NAVY); doc.setLineWidth(0.3); doc.rect(13, 13, W - 26, H - 26);
-    doc.setDrawColor(...CERT_GOLD); doc.setLineWidth(0.25); doc.rect(15.5, 15.5, W - 31, H - 31);
-    // corner roundels
-    [[13, 13], [W - 13, 13], [13, H - 13], [W - 13, H - 13]].forEach(([x, y]) => {
-        doc.setFillColor(...CERT_GOLD); doc.circle(x, y, 5.2, 'F');
-        doc.setFillColor(253, 251, 245); doc.circle(x, y, 3.3, 'F');
-        doc.setFillColor(...CERT_NAVY); doc.circle(x, y, 1.3, 'F');
-    });
+    const FN = A.fonts || { head: ['helvetica', 'bold'], script: ['times', 'bolditalic'], serif: ['helvetica', 'normal'], serifI: ['times', 'italic'] };
+    const font = (k, size) => { doc.setFont(...FN[k]); doc.setFontSize(size); };
+    const G1 = [222, 170, 30], G2 = CERT_GOLD, G3 = CERT_GOLD_DARK, INK = CERT_NAVY, SOFT = CERT_GRAY, BG = [253, 251, 245];
+    // page
+    doc.setFillColor(...BG); doc.rect(0, 0, W, H, 'F');
     // faint watermark logo
     if (A.logo) {
         try {
@@ -1289,80 +1303,78 @@ function certPage(doc, A, W, H, title, name, line1, line2, date, first, parent) 
             doc.restoreGraphicsState();
         } catch (e) { doc.setGState(new doc.GState({ opacity: 1 })); }
     }
+    // frame: two fine gold lines with square corners (a stronger outer line, a hairline inside)
+    doc.setDrawColor(...G2);
+    doc.setLineWidth(0.9); doc.rect(7, 7, W - 14, H - 14);
+    doc.setLineWidth(0.25); doc.rect(10, 10, W - 20, H - 20);
     // big logo in front, over the top of the frame
-    doc.setFillColor(253, 251, 245); doc.circle(cx, 33, 24.5, 'F');
-    doc.setDrawColor(...CERT_GOLD); doc.setLineWidth(1.1); doc.circle(cx, 33, 24.5, 'S');
+    doc.setFillColor(...BG); doc.circle(cx, 33, 23.2, 'F');   // a little clear space around the logo, no ring
     if (A.logo) {   // clipped to its circle, so the square corners do not cover the frame
-        doc.saveGraphicsState(); doc.circle(cx, 33, 20.6, null); doc.clip(); doc.discardPath();
-        doc.addImage(A.logo, imgFormat(A.logo), cx - 21, 12, 42, 42);
+        doc.saveGraphicsState(); doc.circle(cx, 33, 21, null); doc.clip(); doc.discardPath();
+        doc.addImage(A.logo, imgFormat(A.logo), cx - 21.4, 11.6, 42.8, 42.8);
         doc.restoreGraphicsState();
     }
-    // headings
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...CERT_GOLD_DARK);
-    doc.setFontSize(13); certSpaced(doc, COMP_BRAND.toUpperCase(), cx, 61.5, 4);
-    doc.setFontSize(8.5); doc.setTextColor(...CERT_GRAY); certSpaced(doc, COMP_NAME.toUpperCase(), cx, 67.5, 2.2);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(31); doc.setTextColor(...CERT_NAVY);
-    certSpaced(doc, 'CERTIFICATE', cx, 81, 3.5);
-    doc.setFontSize(11.5); doc.setTextColor(...CERT_GOLD_DARK);
-    certSpaced(doc, 'OF ' + kind, cx, 89.5, 3.2);
-    doc.setDrawColor(...CERT_GOLD); doc.setLineWidth(0.5);
+    // headings: the name in rich gold with a dark gold shadow (looks embossed)
+    font('head', 13);
+    doc.setTextColor(...G3); certSpaced(doc, COMP_BRAND.toUpperCase(), cx + 0.2, 62.2, 4);
+    doc.setTextColor(...G1); certSpaced(doc, COMP_BRAND.toUpperCase(), cx, 62, 4);
+    font('head', 8); doc.setTextColor(...SOFT); certSpaced(doc, COMP_NAME.toUpperCase(), cx, 68, 2.2);
+    font('head', 32); doc.setTextColor(...INK); certSpaced(doc, 'ATTESTATO', cx, 81.5, 4);
+    font('head', kind.length > 12 ? 10 : 11); doc.setTextColor(...G3);
+    certSpaced(doc, kind, cx, 90, kind.length > 12 ? 2 : 3.4);
+    doc.setDrawColor(...G2); doc.setLineWidth(0.5);
     doc.line(cx - 80, 88, cx - 54, 88); doc.line(cx + 54, 88, cx + 80, 88);
-    certDiamond(doc, cx - 52, 88, 1.3, CERT_GOLD); certDiamond(doc, cx + 52, 88, 1.3, CERT_GOLD);
+    certDiamond(doc, cx - 52, 88, 1.3, G1); certDiamond(doc, cx + 52, 88, 1.3, G1);
     // presented to + name
-    doc.setFont('times', 'italic'); doc.setFontSize(14); doc.setTextColor(...CERT_GRAY);
-    doc.text('This certificate is proudly presented to', cx, 100, { align: 'center' });
-    doc.setFont('times', 'bolditalic'); doc.setTextColor(...CERT_NAVY);
-    let fs = 42; doc.setFontSize(fs);
-    while (fs > 22 && doc.getTextWidth(name) > W - 80) { fs -= 2; doc.setFontSize(fs); }
-    doc.text(name, cx, 115.5, { align: 'center' });
-    doc.setDrawColor(...CERT_GOLD); doc.setLineWidth(0.6); doc.line(cx - 75, 121, cx + 75, 121);
-    certDiamond(doc, cx, 121, 1.8, CERT_GOLD);
+    font('serifI', 16); doc.setTextColor(...SOFT);
+    doc.text('Questo attestato è conferito con orgoglio a', cx, 99.5, { align: 'center' });
+    doc.setTextColor(...INK);
+    let fs = 50; font('script', fs);
+    while (fs > 26 && doc.getTextWidth(name) > W - 80) { fs -= 2; doc.setFontSize(fs); }
+    doc.text(name, cx, 118.5, { align: 'center' });
+    doc.setDrawColor(...G2); doc.setLineWidth(0.6); doc.line(cx - 75, 126, cx - 4, 126); doc.line(cx + 4, 126, cx + 75, 126);
+    certDiamond(doc, cx, 126, 2, G1);
     // what for
-    let y = 132;
+    let y = 139;
     if (parent) {
-        doc.setFont('times', 'italic'); doc.setFontSize(12); doc.setTextColor(...CERT_GRAY);
-        doc.text('child of ' + parent, cx, 128, { align: 'center' }); y = 139;
+        font('serifI', 15); doc.setTextColor(...SOFT);
+        doc.text(parent, cx, 133.5, { align: 'center' }); y = 145;
     }
     if (place) {
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...CERT_GOLD_DARK);
-        certSpaced(doc, title.replace(/ Place$/, ' PLACE').toUpperCase(), cx, y, 1.2); y += 8.5;
+        font('head', 19); doc.setTextColor(...G3);
+        certSpaced(doc, title.replace(/\s*(\d)°\s*Posto/i, (m, n) => ' · ' + ['PRIMO', 'SECONDO', 'TERZO'][n - 1] + ' POSTO').toUpperCase(), cx, y, 2); y += 9.5;
     }
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(13.5); doc.setTextColor(40, 46, 80);
+    font('serif', 16.5); doc.setTextColor(40, 46, 80);
     if (line1) { doc.text(line1, cx, y, { align: 'center' }); y += 8; }
-    if (line2) { doc.setFontSize(11.5); doc.setTextColor(...CERT_GRAY); doc.text(line2, cx, y, { align: 'center' }); }
+    if (line2) { font('serifI', 14); doc.setTextColor(...SOFT); doc.text(line2, cx, y, { align: 'center' }); }
     // signature lines
-    doc.setDrawColor(...CERT_NAVY); doc.setLineWidth(0.35);
-    doc.line(34, 172, 94, 172); doc.line(W - 94, 172, W - 34, 172);
-    doc.setFont('times', 'italic'); doc.setFontSize(12); doc.setTextColor(...CERT_NAVY);
-    doc.text(date, 64, 169.5, { align: 'center' });
-    doc.text(COMP_BRAND, W - 64, 169.5, { align: 'center' });
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...CERT_GRAY);
-    certSpaced(doc, 'DATE', 64, 176.5, 1.5); certSpaced(doc, 'ORGANISER', W - 64, 176.5, 1.5);
-    // seal: rosette with the place, or a star
-    doc.setFillColor(...accent); doc.triangle(cx - 6, 178, cx - 12, 192, cx - 3, 188, 'F'); doc.triangle(cx + 6, 178, cx + 12, 192, cx + 3, 188, 'F');
-    doc.circle(cx, 170, 12.5, 'F');
-    doc.setDrawColor(253, 251, 245); doc.setLineWidth(0.7); doc.circle(cx, 170, 10.2, 'S');
-    doc.setDrawColor(...CERT_NAVY); doc.setLineWidth(0.3); doc.circle(cx, 170, 12.5, 'S');
-    if (place) {
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(...CERT_NAVY);
-        doc.text(String(place), cx - 1.2, 172.4, { align: 'center' });
-        doc.setFontSize(8); doc.text(['st', 'nd', 'rd'][place - 1], cx + 3.6, 169.4, { align: 'left' });
-    } else certStar(doc, cx, 170.6, 7.5, 3.1, CERT_NAVY);
+    doc.setDrawColor(...INK); doc.setLineWidth(0.35);
+    doc.line(34, 168, 94, 168); doc.line(W - 94, 168, W - 34, 168);
+    font('serifI', 14); doc.setTextColor(...INK);
+    doc.text(date, 64, 165.5, { align: 'center' });
+    doc.text(COMP_BRAND, W - 64, 165.5, { align: 'center' });
+    font('head', 7); doc.setTextColor(...SOFT);
+    certSpaced(doc, 'DATA', 64, 172.5, 1.5); certSpaced(doc, 'ORGANIZZATORE', W - 64, 172.5, 1.5);
+    // small ornament between the two signatures
+    doc.setDrawColor(...G2); doc.setLineWidth(0.4); doc.line(cx - 14, 168, cx - 4, 168); doc.line(cx + 4, 168, cx + 14, 168);
+    certDiamond(doc, cx, 168, 2, G1);
     // in collaboration with: bottom left (the logo when GB Events sent it, else the name)
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.setTextColor(...CERT_GRAY);
-    certSpaced(doc, 'IN COLLABORATION WITH', 22, 183, 1, 'left');
+    font('head', 6.5); doc.setTextColor(...SOFT);
+    certSpaced(doc, 'IN COLLABORAZIONE CON', 22, 179, 1, 'left');
     if (A.partner) {
-        const h = 9; let w = h * A.partner.w / A.partner.h, hh = h; if (w > 34) { w = 34; hh = w * A.partner.h / A.partner.w; }
-        try { doc.addImage(A.partner.data, imgFormat(A.partner.data), 22, 185 + (h - hh) / 2, w, hh); } catch (e) { /* skip a broken logo */ }
-    } else { doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...CERT_NAVY); doc.text(COMP_PARTNER.toUpperCase(), 22, 191); }
-    // sponsors: small, bottom right
+        const h = 16; let w = h * A.partner.w / A.partner.h, hh = h; if (w > 50) { w = 50; hh = w * A.partner.h / A.partner.w; }
+        try { doc.addImage(A.partner.data, imgFormat(A.partner.data), 22, 181.5 + (h - hh) / 2, w, hh); } catch (e) { /* skip a broken logo */ }
+        font('head', 7.5); doc.setTextColor(...INK);
+        doc.text(['Punjabi Cinema Italy', '& G&B Entertainment'], 22 + w + 4, 188.6, { align: 'left' });
+    } else { font('head', 8); doc.setTextColor(...INK); doc.text(['PUNJABI CINEMA ITALY', '& G&B ENTERTAINMENT'], 22, 188.6); }
+    // sponsors: bottom right
     if (A.sponsors.length) {
-        const h = 8.5, maxW = 26, gap = 5;
+        const h = 12, maxW = 34, gap = 5;
         const items = A.sponsors.map((s) => { let w = h * s.w / s.h, hh = h; if (w > maxW) { w = maxW; hh = w * s.h / s.w; } return { s, w, hh }; });
         let x = W - 22 - items.reduce((t, it) => t + it.w, 0) - gap * (items.length - 1);
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.setTextColor(...CERT_GRAY);
-        certSpaced(doc, 'SUPPORTED BY', W - 22, 183, 1, 'right');
-        items.forEach((it) => { try { doc.addImage(it.s.data, imgFormat(it.s.data), x, 185 + (h - it.hh) / 2, it.w, it.hh); } catch (e) { /* skip a broken logo */ } x += it.w + gap; });
+        font('head', 6.5); doc.setTextColor(...SOFT);
+        certSpaced(doc, 'CON IL SUPPORTO DI', W - 22, 179, 1, 'right');
+        items.forEach((it) => { try { doc.addImage(it.s.data, imgFormat(it.s.data), x, 181.5 + (h - it.hh) / 2, it.w, it.hh); } catch (e) { /* skip a broken logo */ } x += it.w + gap; });
     }
 }
 
@@ -1373,40 +1385,44 @@ async function makeCertificates(kind) {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const W = 297, H = 210;
-    const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const date = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
     const A = await certAssets();
+    A.fonts = await certFonts(doc);
     let first = true;
+    // 'figlia di Harjit Kaur' / 'figlio di Paramjit Singh' (Kaur = she, Singh = he; otherwise 'figlio/a')
+    const parentLine = (e) => { const p = parentOf(e); if (!p) return ''; const n = String(entryName(e)); return (/kaur\s*$/i.test(n) ? 'figlia di ' : /singh\s*$/i.test(n) ? 'figlio di ' : 'figlio/a di ') + p; };
     const page = (title, name, line1, line2, parent) => { certPage(doc, A, W, H, title, name, line1, line2, date, first, parent); first = false; };
     if (kind === 'dancers') {
         const td = trophyData();
         const wins = {};
         td.certs.forEach((b) => (wins[b.person] = wins[b.person] || []).push(b.why));
         td.entries.filter((e) => e.do_solo || e.do_group).sort((a, b) => entryName(a).localeCompare(entryName(b))).forEach((e) => {
-            const did = [e.do_solo && 'Solo', e.do_group && `Group · ${teamName(e.team_id)}`].filter(Boolean).join(' + ');
+            const did = [e.do_solo && 'Da Solo', e.do_group && `Gruppo · ${teamName(e.team_id)}`].filter(Boolean).join(' + ');
             const w = wins[e.id] || [];
             if (w.length) w.forEach((why) => {
-                const m = why.match(/^(.*?) \((.*)\)$/) || [why, why, ''];
-                page(`${m[1]} Place`, entryName(e), m[1].startsWith('Solo') ? `Solo · Category ${m[2]}` : `Group · Team ${m[2]}`, 'Congratulations, a big win!', parentOf(e));
+                const m = why.match(/^(.*?)(?: \((.*)\))?$/);
+                const pn = (m[1].match(/(\d)/) || [])[1];
+                page(`${m[1].startsWith('Solo') ? 'Da Solo' : 'Gruppo'} ${pn}° Posto`, entryName(e), m[1].startsWith('Solo') ? 'Da Solo' : `Gruppo · Squadra ${m[2]}`, 'Congratulazioni, una grande vittoria!', parentLine(e));
             });
-            else page('Certificate of Participation', entryName(e), did + (e.category ? ` · Category ${e.category}` : ''), 'Thank you for your energy, dedication and bhangra spirit.', parentOf(e));
+            else page('Partecipazione', entryName(e), did + (e.do_group && e.category ? ` · Categoria ${e.category}` : ''), 'Grazie per la tua energia, la tua dedizione e il tuo spirito bhangra.', parentLine(e));
         });
     } else if (kind === 'kids') {
         // only people who do the extra activity and nothing else (the rest already get a certificate above)
         (st.entries || []).filter((e) => !e.withdrawn && e.do_activity && !e.do_solo && !e.do_group).sort((a, b) => entryName(a).localeCompare(entryName(b)))
-            .forEach((e) => page('Certificate of Participation', entryName(e), 'Extra activities', 'Thank you for taking part. Well done!', parentOf(e)));
+            .forEach((e) => page('Partecipazione', entryName(e), 'Attività extra', 'Grazie per aver partecipato. Bravissimo/a!', parentLine(e)));
     } else if (kind === 'guests') {
         const lines = giftList('comp_guests');
         if (!lines.length) { alert('Type the guest performers first (one per line), in the box below the buttons.'); return; }
-        lines.forEach((line) => { const n = line.split('|')[0].trim(); page('Thank You', n, 'for performing at the ' + COMP_NAME, 'Guest performer'); });
+        lines.forEach((line) => { const n = line.split('|')[0].trim(); page('Ringraziamento', n, 'per la sua esibizione alla ' + COMP_NAME, 'Ospite artistico'); });
     } else if (kind === 'judges' || kind === 'sponsors') {
         const key = kind === 'judges' ? 'comp_judges' : 'comp_sponsors';
         const names = giftList(key);
         if (!names.length) { alert('Type the ' + kind + ' names first (one per line), in the box below the buttons.'); return; }
-        names.forEach((n) => page('Thank You', n, kind === 'judges' ? 'for judging the ' + COMP_NAME : 'for supporting the ' + COMP_NAME, kind === 'judges' ? 'Judge' : 'Sponsor'));
+        names.forEach((n) => page('Ringraziamento', n, kind === 'judges' ? 'per aver fatto parte della giuria della ' + COMP_NAME : 'per il sostegno alla ' + COMP_NAME, kind === 'judges' ? 'Giudice' : 'Sponsor'));
     } else {
         const names = (document.getElementById('volNames').value || '').split('\n').map((x) => x.trim()).filter(Boolean);
         if (!names.length) { alert('Type the volunteers\' names first (one per line).'); return; }
-        names.forEach((line) => { const [n, jobs] = line.split('|').map((x) => x.trim()); page('Thank You', n, 'for making the ' + COMP_NAME + ' happen', jobs ? 'Volunteer · ' + jobs : 'Volunteer'); });
+        names.forEach((line) => { const [n, jobs] = line.split('|').map((x) => x.trim()); page('Ringraziamento', n, 'per aver reso possibile la ' + COMP_NAME, jobs ? 'Volontario/a · ' + jobs : 'Volontario/a'); });
     }
     if (first) { alert('Nothing to print yet.'); return; }
     doc.save(`certificates-${kind}.pdf`);
@@ -1416,13 +1432,15 @@ async function makeCertificates(kind) {
 function sponsorLogoList() { return ((((st && st.event && st.event.settings) || {}).sponsor_logos) || []); }
 function sponsorLogoSrc(l) { return l.data || songUrl(l.path); }
 // The logo of the partner (GB Events): one picture, stored like the sponsor logos (settings.partner_logo)
-function partnerLogo() { return (((st && st.event && st.event.settings) || {}).partner_logo) || null; }
+const PARTNER_DEFAULT_LOGO = { name: 'partner.png', url: 'comp/partner.png', builtin: true };   // Punjabi Cinema Italy + G&B Entertainment, side by side
+function partnerLogo() { return (((st && st.event && st.event.settings) || {}).partner_logo) || PARTNER_DEFAULT_LOGO; }
+function partnerLogoSrc(l) { return l.data || songUrl(l.path) || l.url || ''; }
 function partnerLogoHtml() {
     const l = partnerLogo();
     return `<div style="margin:10px 0 14px; padding:10px 12px; border-radius:12px; border:1px solid var(--line);">
-        <div style="font-weight:800; margin-bottom:4px;">Partner logo: ${esc(COMP_PARTNER)} <span class="faint" style="font-weight:600; font-size:.85em;">(bottom left of every certificate, "in collaboration with")</span></div>
+        <div style="font-weight:800; margin-bottom:4px;">Partner logo: ${esc(COMP_PARTNER)} <span class="faint" style="font-weight:600; font-size:.85em;">(the two logos together are built in; bottom left of every certificate and on the projector, "in collaboration with"). Uploading a picture here replaces them.</span></div>
         <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-            ${l ? `<div style="position:relative; background:#fff; border-radius:8px; padding:6px; height:54px; display:flex; align-items:center;"><img src="${esc(l.data || songUrl(l.path))}" alt="" style="max-height:42px; max-width:140px;"><span title="Remove" onclick="partnerLogoRemove()" style="position:absolute; top:-7px; right:-7px; background:#ff6b68; color:#fff; border-radius:50%; width:20px; height:20px; text-align:center; line-height:20px; cursor:pointer; font-weight:900;">×</span></div>` : `<span class="faint" style="font-size:.88em;">No logo yet: the name ${esc(COMP_PARTNER)} is printed instead.</span>`}
+            ${l ? `<div style="position:relative; background:#fff; border-radius:8px; padding:6px; height:54px; display:flex; align-items:center;"><img src="${esc(partnerLogoSrc(l))}" alt="" style="max-height:42px; max-width:140px;"><span title="Remove" onclick="partnerLogoRemove()" style="position:absolute; top:-7px; right:-7px; background:#ff6b68; color:#fff; border-radius:50%; width:20px; height:20px; text-align:center; line-height:20px; cursor:pointer; font-weight:900;">×</span></div>` : `<span class="faint" style="font-size:.88em;">No logo yet: the name ${esc(COMP_PARTNER)} is printed instead.</span>`}
             <label class="btn small" style="cursor:pointer;">${l ? 'Change the logo' : '+ Add the logo'}<input type="file" accept="image/*" style="display:none;" onchange="partnerLogoAdd(this)"></label>
             <span id="partnerMsg" class="faint" style="font-size:.85em;"></span></div></div>`;
 }
@@ -1553,7 +1571,7 @@ function renderJudgeRank() {
     const mine = st.myScores || {};
     const board = (kind, cat) => {
         const keys = kind === 'solo' ? S.SOLO_CRITERIA : S.GROUP_CRITERIA;
-        const rows = st.slots.filter((x) => x.kind === kind && x.category === cat && x.status !== 'disqualified').map((x) => {
+        const rows = st.slots.filter((x) => x.kind === kind && (kind === 'solo' || x.category === cat) && x.status !== 'disqualified').map((x) => {
             const sc = mine[x.id] || {};
             if (!keys.every((c) => typeof sc[c] === 'number')) return null;
             return { x, total: S.r1(keys.reduce((t, c) => t + sc[c], 0)) };
@@ -1563,13 +1581,13 @@ function renderJudgeRank() {
         return { rows, max: keys.length * 10 };
     };
     const sections = [];
-    ['B', 'A'].forEach((cat) => ['solo', 'group'].forEach((kind) => { const b = board(kind, cat); if (b.rows.length) sections.push({ cat, kind, ...b }); }));
+    [['', 'solo'], ['B', 'group'], ['A', 'group']].forEach(([cat, kind]) => { const b = board(kind, cat); if (b.rows.length) sections.push({ cat, kind, ...b }); });
     const key = JSON.stringify(['rank', LANG, (current() || {}).id, (st.live || {}).phase, sections.map((x) => [x.cat, x.kind, x.rows.map((r) => [r.x.id, r.total])])]);
     const medal = (p) => ({ 1: '#ffc94d', 2: '#cfd5e8', 3: '#d99a63' }[p] || null);
     paint(key, `<div class="wrap" style="max-width:680px;">${judgeModeBar()}${judgeTabsHtml()}${nowBadge()}
         <div class="faint" style="font-size:.82em; margin:0 0 10px;">${tr("Ranked by YOUR scores only. Other judges' scores are not shown.")}</div>
         ${sections.length ? sections.map((sec) => `<div class="card" style="margin-bottom:12px;">
-            <div style="font-weight:900; margin-bottom:6px;">${tr(sec.kind === 'solo' ? 'Solo ranking' : 'Group ranking')} · ${tr('Category')} ${sec.cat}</div>
+            <div style="font-weight:900; margin-bottom:6px;">${tr(sec.kind === 'solo' ? 'Solo ranking' : 'Group ranking')}${sec.kind === 'group' ? ' · ' + tr('Category') + ' ' + sec.cat : ''}</div>
             ${sec.rows.map((r) => `<div class="list-row" style="${r.pos <= 3 ? 'background:var(--saffron-soft); border-radius:10px; padding-left:8px; padding-right:8px;' : ''}">
                 <span style="font-weight:900; font-size:1.15em; min-width:34px; color:${medal(r.pos) || 'var(--faint)'};">${r.pos}</span>
                 <div style="flex:1; min-width:0;"><div style="font-weight:800;">${esc(slotTitle(r.x))}</div>${r.x.kind === 'solo' && r.x.team_id ? `<div class="faint" style="font-size:.78em;">${esc(teamName(r.x.team_id))}</div>` : ''}</div>
@@ -1602,7 +1620,7 @@ function renderJudgeStudents() {
         const open = (isCur || x.status === 'done') && x.status !== 'disqualified';
         const total = myTotal(x), max = (x.kind === 'solo' ? S.SOLO_CRITERIA : S.GROUP_CRITERIA).length * 10;
         const state = isCur ? `<span class="badge now">${tr('on stage')}</span>` : x.status === 'disqualified' ? '<span class="badge bad">DQ</span>' : x.status === 'done' ? `<span class="badge">${tr('done')}</span>` : `<span class="faint" style="font-size:.78em;">${tr('waiting')}</span>`;
-        const q = [x.code, slotTitle(x), x.kind === 'solo' ? teamName(x.team_id) : '', x.category].join(' ').toLowerCase();
+        const q = [x.code, slotTitle(x), x.kind === 'solo' ? teamName(x.team_id) : '', x.kind === 'group' ? x.category : ''].join(' ').toLowerCase();
         const isOpen = judgeSel === x.id && open;
         return `<div class="j-row" data-q="${esc(q)}" id="jrow${x.id}">
             <div class="list-row" ${open ? `onclick="CompJudge.pick(${x.id})"` : ''} style="${open ? 'cursor:pointer;' : 'opacity:.5;'} ${isOpen ? 'background:var(--saffron-soft); border-radius:10px; padding-left:8px; padding-right:8px;' : ''}">
@@ -1950,8 +1968,8 @@ function renderProjector() {
     const cur = current();
     const pl = partnerLogo();
     // our name stays on top; the partner is smaller, at the bottom right (the centre of the bottom is used by "Next:"), with "in collaboration with"
-    const partnerFoot = `<div style="position:fixed; right:2.6vw; bottom:2.6vh; text-align:right; pointer-events:none;"><div style="font-weight:700; font-size:1.3vh; letter-spacing:4px; color:var(--faint); text-transform:uppercase;">in collaboration with</div>${pl ? `<img src="${esc(pl.data || songUrl(pl.path) || '')}" alt="${esc(COMP_PARTNER)}" style="height:6vh; max-width:28vw; margin-top:.6vh; object-fit:contain;">` : `<div style="font-weight:800; font-size:2.4vh; letter-spacing:3px; color:#cfd5e8; margin-top:.4vh;">${esc(COMP_PARTNER)}</div>`}</div>`;
-    const title = `<div class="proj-title">${esc(COMP_BRAND)} · ${esc(COMP_NAME)}</div>${partnerFoot}`;
+    const partnerFoot = `<div style="position:fixed; right:2.6vw; bottom:2.6vh; text-align:right; pointer-events:none;"><div style="font-weight:700; font-size:1.3vh; letter-spacing:4px; color:var(--faint); text-transform:uppercase;">in collaboration with</div>${pl ? `<img src="${esc(partnerLogoSrc(pl))}" alt="${esc(COMP_PARTNER)}" style="height:6.5vh; max-width:28vw; margin-top:.6vh; object-fit:contain;">` : ''}<div class="gold-shine" style="font-weight:800; font-size:1.5vh; letter-spacing:2px; margin-top:.5vh; animation-delay:1s;">${esc(COMP_PARTNER)}</div></div>`;
+    const title = `<div class="proj-title"><span class="gold-shine" style="font-weight:900; font-size:1.25em;">${esc(COMP_BRAND)}</span> · ${esc(COMP_NAME)}</div>${partnerFoot}`;
     if (live.revealed) {
         const sc = revealScreen(live.revealed, live.revealed.step != null ? live.revealed.step : (params.get('cat') === 'A' ? 2 : 0));
         const visible = new Set(sc.positions.slice(0, sc.shown));
@@ -1959,13 +1977,39 @@ function renderProjector() {
         const rows = sc.rows.filter((t) => visible.has(t.pos)).sort((x, y) => y.pos - x.pos);   // 3rd first, 1st last
         const key = JSON.stringify(['rev', sc.step, sc.shown, live.revealed.at]);
         paint(key, `${title}<div class="proj">
-            <div class="proj-code" style="margin-bottom:3vh;">CATEGORY ${sc.cat} · ${sc.solo ? 'SOLO' : 'GROUP'} RESULTS</div>
+            <div class="proj-code" style="margin-bottom:3vh;">${sc.solo ? 'SOLO RESULTS' : `CATEGORY ${sc.cat} · GROUP RESULTS`}</div>
             <div class="podium">${rows.map((t) => `<div class="pod" style="${t.pos === newest ? '' : 'animation:none; opacity:1; transform:none;'}"><span class="p">${ordinal(t.pos)}</span><span>${esc(t.name)}</span>${sc.solo && t.team ? `<span class="faint" style="margin-left:auto; font-size:.7em;">${esc(t.team)}</span>` : ''}</div>`).join('')}</div>
         </div>`);
         return;
     }
     const up = nextWaiting(cur ? cur.position : 0)[0];
     const key = JSON.stringify(['live', cur && cur.id, live.phase, up && up.id]);
+    // Before the show (nobody on stage yet): the «Starting soon» screen, with both partner logos
+    if (!cur && live.phase !== 'results') {
+        paint(JSON.stringify(['soon', partnerLogoSrc(pl)]), `<style>@keyframes soonGlow { 0%, 100% { opacity:.82; text-shadow:0 0 1vh rgba(255,153,51,.25); } 50% { opacity:1; text-shadow:0 0 3.4vh rgba(255,153,51,.7); } }</style>
+        <div class="proj" style="justify-content:space-between; padding:5vh 4vw 4.5vh;">
+            <div style="display:flex; flex-direction:column; align-items:center;">
+                <div style="position:relative; width:20vh; height:20vh; border-radius:50%; overflow:hidden;"><img src="logo.png" alt="" style="width:100%; height:100%; display:block;">
+                    <div style="position:absolute; inset:0; -webkit-mask:url(logo-shine-mask.png) center / 100% 100% no-repeat; mask:url(logo-shine-mask.png) center / 100% 100% no-repeat; background:linear-gradient(105deg, transparent 41%, rgba(255,255,255,.6) 46%, #fff 50%, rgba(255,255,255,.6) 54%, transparent 59%) 92% 0 / 300% 100% no-repeat; animation:brandSweep 4s ease-in-out infinite .5s;"></div></div>
+                <div style="font-weight:900; font-size:7vh; letter-spacing:1.3vh; margin:2.2vh 0 0 1.3vh; text-transform:uppercase; line-height:1.05;
+                    background:linear-gradient(105deg, transparent 41%, rgba(255,255,255,.55) 46%, #fff 50%, rgba(255,255,255,.55) 54%, transparent 59%) 92% 0 / 300% 100% no-repeat, linear-gradient(180deg, #fff3b8 0%, #f6cf3e 34%, #d99a12 62%, #f9dd6a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent;
+                    animation:brandSweep 4s ease-in-out infinite, brandGlow 3.6s ease-in-out infinite;">${esc(COMP_BRAND)}</div>
+                <div style="display:flex; align-items:center; gap:1.4vw; margin-top:1.3vh;">
+                    <div style="width:13vw; height:2px; background:linear-gradient(90deg, transparent, #d99a12);"></div>
+                    <div style="width:1.1vh; height:1.1vh; background:#f6cf3e; transform:rotate(45deg); box-shadow:0 0 1.4vh rgba(246,207,62,.7);"></div>
+                    <div style="width:13vw; height:2px; background:linear-gradient(270deg, transparent, #d99a12);"></div>
+                </div>
+                <div style="font-weight:700; font-size:3.7vh; letter-spacing:.35vh; margin-top:1.5vh; color:#f4f5fb;">Inter Academy Bhangra Competition 2027</div>
+            </div>
+            <div class="proj-name" style="font-size:11.5vh; letter-spacing:1.2vh; text-transform:uppercase; animation:soonGlow 2.6s ease-in-out infinite;">Starting soon</div>
+            <div style="display:flex; flex-direction:column; align-items:center;">
+                <div style="font-weight:700; font-size:2.5vh; letter-spacing:6px; color:var(--faint); text-transform:uppercase;">in collaboration with</div>
+                ${pl ? `<img src="${esc(partnerLogoSrc(pl))}" alt="${esc(COMP_PARTNER)}" style="height:18vh; max-width:70vw; margin-top:1.5vh; object-fit:contain;">` : ''}
+                <div style="font-weight:800; font-size:3vh; letter-spacing:2px; margin-top:1.2vh; background:linear-gradient(105deg, transparent 41%, rgba(255,255,255,.6) 46%, #fff 50%, rgba(255,255,255,.6) 54%, transparent 59%) 92% 0 / 300% 100% no-repeat, linear-gradient(180deg, #fff3b8 0%, #f6cf3e 34%, #d99a12 62%, #f9dd6a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; animation:brandSweep 4s ease-in-out infinite 1s;">${esc(COMP_PARTNER)}</div>
+            </div>
+        </div>`);
+        return;
+    }
     if (!cur) {
         paint(key, `${title}<div class="proj"><img src="logo.png" alt="" style="height:22vh; border-radius:3vh; margin-bottom:4vh;"><div class="proj-name" style="font-size:9vh;">${live.phase === 'results' ? 'Results coming soon' : 'Welcome!'}</div><div class="proj-team">${live.phase === 'results' ? 'The judges are counting the scores' : 'The competition starts soon'}</div></div>`);
         return;

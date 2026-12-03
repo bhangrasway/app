@@ -80,6 +80,7 @@ let compCoupons = null;   // null = competition_coupons.sql not run yet
 let compWalkins = [];     // unknown guests written at the door
 let compFamilies = [];    // one QR code per student (competition_guests_songs.sql)
 let compTracks = null;    // song details (competition_guests_songs.sql); null = not run yet
+let compSeats = null;     // seat map assignments (competition_seats.sql); null = not run yet
 
 function compStudent(id) { return (typeof students !== 'undefined' ? students : []).find((s) => s.id === id); }
 function compLocationName(id) {
@@ -121,6 +122,8 @@ async function loadCompetitionAdmin() {
     compFamilies = fm.error ? [] : (fm.data || []);
     const tk = await supabaseClient.from('comp_song_tracks').select('*').eq('event_id', compEvent.id).order('position').order('id');
     compTracks = tk.error ? null : (tk.data || []);
+    const st = await supabaseClient.from('comp_seats').select('*').eq('event_id', compEvent.id);
+    compSeats = st.error ? null : (st.data || []);
     renderCompetitionAdmin();
 }
 
@@ -144,25 +147,26 @@ function compIsActivityOnly(x) { return x.do_activity && !x.do_solo && !x.do_gro
 function compTrophyEstimate() {
     const people = compParticipants();
     // A guess from the teams you made. Any team of a category can come 1st, 2nd or 3rd, so for each place I count
-    // one solo winner + an average-sized team of that category (rounded up). One extra largest trophy is
+    // one solo winner (solo is ONE competition for everybody, no category) + an average-sized team of each category (rounded up). One extra largest trophy is
     // added in case a winning team has one dancer more.
     const tiers = [0, 0, 0];
     const teamsInfo = {};
     const parts = {};
     const sure = { tiers: [0, 0, 0], participant: 0 };
-    let maxWinners = 0;
+    let maxWinners = Math.min(compSolos().length, 3);
+    const soloCount = compSolos().length;
+    for (let i = 0; i < 3; i++) { tiers[i] += soloCount > i ? 1 : 0; sure.tiers[i] += soloCount > i ? 1 : 0; }
     ['A', 'B'].forEach((cat) => {
-        const solos = compSolos().filter((x) => x.category === cat).length;
         const sizes = compTeams.filter((t) => t.category === cat)
             .map((t) => compGroupers().filter((x) => x.team_id === t.id).length).filter((n) => n > 0).sort((p, q) => q - p);
         teamsInfo[cat] = sizes;
         const avg = sizes.length ? Math.ceil(sizes.reduce((p, q) => p + q, 0) / sizes.length) : 0;
-        parts[cat] = { solo: Math.min(1, solos), avg, teams: sizes.length };
+        parts[cat] = { avg, teams: sizes.length };
         // SURE part: whoever wins, a place always holds at least the smallest team of the category
         const minSize = sizes.length ? sizes[sizes.length - 1] : 0;
-        for (let i = 0; i < 3; i++) sure.tiers[i] += Math.min(1, solos) + (sizes.length > i ? minSize : 0);
-        maxWinners += Math.min(solos, 3) + sizes.slice(0, 3).reduce((p, q) => p + q, 0);
-        for (let i = 0; i < 3; i++) tiers[i] += Math.min(1, solos) + (sizes.length > i ? avg : 0);
+        for (let i = 0; i < 3; i++) sure.tiers[i] += (sizes.length > i ? minSize : 0);
+        maxWinners += sizes.slice(0, 3).reduce((p, q) => p + q, 0);
+        for (let i = 0; i < 3; i++) tiers[i] += (sizes.length > i ? avg : 0);
     });
     tiers[0] += 1;   // spare largest trophy for one more dancer
     // Participant trophies are for solo/group people only; everybody who did the extra activity has an extra trophy of their own.
@@ -184,7 +188,7 @@ function renderCompetitionAdmin() {
     const solos = compSolos(), groupers = compGroupers(), acts = compActivities();
     const locked = ev.status !== 'registration';
     const countCat = (list, cat) => list.filter((x) => x.category === cat).length;
-    const noCat = active.filter((x) => (x.do_solo || x.do_group) && !x.category).length;
+    const noCat = active.filter((x) => x.do_group && !x.category).length;   // only the groups need a category (A/B)
     const feeEntries = active.filter((x) => compNeedsFee(x, compStudent(x.student_id)));
     const charged = feeEntries.filter((x) => x.fee_tx_id).length;
     const tr = compTrophyEstimate();
@@ -230,11 +234,12 @@ function renderCompetitionAdmin() {
         </tr>`;
     };
     const teamsSummary = compTeams.map((tm) => {
-        const members = groupers.filter((x) => x.team_id === tm.id).map((x) => studentLabel(compStudent(x.student_id)) || '?');
+        const members = groupers.filter((x) => x.team_id === tm.id).map((x) => (studentLabel(compStudent(x.student_id)) || '?') + ' (' + compDoes(x) + ')');
         return `<div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:8px 10px; min-width:170px; flex:1;">
             <div style="font-weight:700;">${escapeHtml(tm.name)} <span style="color:var(--ink-faint); font-weight:500;">· ${tm.category} · ${members.length}</span></div>
             <div style="color:var(--ink-soft); font-size:0.82em; margin-top:4px;">${members.map(escapeHtml).join(', ') || '—'}</div>
-            <div style="font-size:0.82em; margin-top:6px;">Group song: ${compSongCell('group', tm.id, tm.group_song_path, tm.group_song_seconds)}</div></div>`;
+            <div style="font-size:0.82em; margin-top:6px;">Group song: ${compSongCell('group', tm.id, tm.group_song_path, tm.group_song_seconds)}</div>
+            <div style="margin-top:8px;"><button class="btn btn-outline btn-sm" onclick="compRemoveTeam(${tm.id})" ${compBusy ? 'disabled' : ''} title="Takes everybody out of the competition and deletes this team. Nobody is charged.">Remove team (everyone)</button></div></div>`;
     }).join('');
     const sorted = [...compEntries].sort((a, b) => (a.withdrawn - b.withdrawn)
         || String(a.category || 'Z').localeCompare(String(b.category || 'Z'))
@@ -432,8 +437,8 @@ function compMakeAllTeams() {
 // Charges the fee once per person (fee_tx_id remembers it, so pressing again
 // only charges people added after the lock).
 function compLockTeams() {
-    const noCategory = compActiveEntries().filter((x) => (x.do_solo || x.do_group) && !x.category);
-    if (noCategory.length) { alert('These people have no category yet (A or B): ' + noCategory.map((x) => studentLabel(compStudent(x.student_id))).join(', ')); return; }
+    const noCategory = compActiveEntries().filter((x) => x.do_group && !x.category);   // solo has no category any more
+    if (noCategory.length) { alert('These people have no category yet (A or B), needed for the groups: ' + noCategory.map((x) => studentLabel(compStudent(x.student_id))).join(', ')); return; }
     const missingTeam = compGroupers().filter((x) => !x.team_id);
     if (missingTeam.length) {
         alert('These dancers have no team yet: ' + missingTeam.map((x) => studentLabel(compStudent(x.student_id))).join(', '));
@@ -487,6 +492,28 @@ function compWithdraw(entryId) {
     if (!confirm(`Remove ${name} from the competition?` + note)) return;
     return compRun(async () => {
         compCheck(await supabaseClient.from('comp_entries').update({ withdrawn: true, team_id: null }).eq('id', entryId));
+    });
+}
+// Takes a whole team out of the competition: every member is cancelled (like Remove, one by one) and the team is deleted.
+// No fee is charged or given back here. Anybody you add again later is charged by "Charge fee to new people" / "Lock teams + charge fee".
+// What a person takes part in, for example "Solo + Group" or "Group + Extra"
+function compDoes(x) {
+    const parts = [x.do_solo && 'Solo', x.do_group && 'Group', x.do_activity && 'Extra', x.do_volunteer && 'Volunteer'].filter(Boolean);
+    return parts.join(' + ') || '—';
+}
+function compRemoveTeam(teamId) {
+    const tm = compTeams.find((x) => x.id === teamId);
+    if (!tm) return;
+    const members = compEntries.filter((x) => x.team_id === teamId && !x.withdrawn);
+    const paid = members.filter((x) => x.fee_tx_id);
+    const NL = String.fromCharCode(10);
+    const names = members.map((x) => (studentLabel(compStudent(x.student_id)) || '?') + ' (' + compDoes(x) + ')').join(', ') || 'nobody';
+    const note = paid.length ? paid.length + ' of them were already charged: that fee stays charged. To give it back, delete the charge in the student account.' : 'Nobody in this team has been charged.';
+    if (!confirm('Remove ' + tm.name + ' and take these ' + members.length + ' out of the competition?' + NL + NL + names + NL + NL + note + NL + NL + 'You can add them again one by one (Add a student, or Restore).')) return;
+    return compRun(async () => {
+        if (members.length) compCheck(await supabaseClient.from('comp_entries').update({ withdrawn: true, team_id: null }).in('id', members.map((x) => x.id)));
+        compCheck(await supabaseClient.from('comp_entries').update({ team_id: null }).eq('team_id', teamId));
+        compCheck(await supabaseClient.from('comp_teams').delete().eq('id', teamId));
     });
 }
 function compRestore(entryId) {
@@ -654,7 +681,7 @@ function compShoppingHtml(tr) {
     const sh = compShopping();
     const num = (k, d) => (Number.isFinite(Number(sh[k])) && sh[k] !== undefined && sh[k] !== null && sh[k] !== '' ? Number(sh[k]) : d);
     const rows = [
-        { key: 'tier1', label: 'Largest trophies (1st place)', need: tr.tiers[0], sure: tr.sure.tiers[0], fixed: true, hint: 'a guess: a solo winner per category + an average team, +1 spare' },
+        { key: 'tier1', label: 'Largest trophies (1st place)', need: tr.tiers[0], sure: tr.sure.tiers[0], fixed: true, hint: 'a guess: a solo winner + an average team per category, +1 spare' },
         { key: 'tier2', label: 'Medium trophies (2nd place)', need: tr.tiers[1], sure: tr.sure.tiers[1], fixed: true, hint: 'up to, same way' },
         { key: 'tier3', label: 'Small trophies (3rd place)', need: tr.tiers[2], sure: tr.sure.tiers[2], fixed: true, hint: 'up to, same way' },
         { key: 'participant', label: 'Participant trophies', need: tr.participantGuess ?? tr.compete, sure: tr.sure.participant, fixed: true, hint: `a guess: the ${tr.compete} solo/group people minus the members of the podium teams` },
@@ -705,24 +732,67 @@ function compCouponsHtml() {
     const rows = Object.entries(byStudent).map(([sid, list]) => {
         const name = studentLabel(compStudent(Number(sid))) || '#' + sid;
         return `<tr><td style="padding:5px 8px; font-weight:600; vertical-align:top;">${escapeHtml(name)} <span style="color:var(--ink-faint); font-weight:400;">(${list.length})</span></td>
-            <td style="padding:5px 8px;">${list.map((c) => `<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:2px 8px; border-radius:999px; background:${c.used_at ? '#eef7ee' : '#eef0f6'}; font-size:0.85em;">${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())}${c.guest_phone ? ' · ' + escapeHtml(c.guest_phone) : ''} <b style="letter-spacing:1px;">${escapeHtml(c.code)}</b>${c.used_at ? ' ✓' : ` <span style="cursor:pointer; color:var(--danger);" title="Delete this coupon" onclick="compDeleteCoupon(${c.id})">×</span>`}</span>`).join('')}</td></tr>`;
+            <td style="padding:5px 8px;">${list.map((c) => `<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:2px 8px; border-radius:999px; background:${c.used_at ? '#eef7ee' : '#eef0f6'}; ${compLooksMulti(c) ? 'border:2px solid #e8912d;' : ''} font-size:0.85em;">${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())}${c.guest_phone ? ' · ' + escapeHtml(c.guest_phone) : ''}${compSeatOfCoupon(c.id) ? ' <span title="Seat">🪑 ' + escapeHtml(compSeatOfCoupon(c.id).seat) + '</span>' : ''} <b style="letter-spacing:1px;">${escapeHtml(c.code)}</b>${c.used_at ? ' ✓' : ` <span style="cursor:pointer;" title="Split into one ticket per person" onclick="compSplitCoupon(${c.id})">✂</span> <span style="cursor:pointer; color:var(--danger);" title="Delete this coupon" onclick="compDeleteCoupon(${c.id})">×</span>`}</span>`).join('')}</td></tr>`;
     }).join('');
     return `<details data-guests style="border:1px solid var(--border-soft, #eceef4); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
         <summary style="cursor:pointer; font-weight:700; font-size:0.9em;">🎟 Guests (entry is free for everyone): <b>${compCoupons.length}</b> invited, <b>${used}</b> came in, <b>${compCoupons.length - used}</b> still to come</summary>
         <div style="color:var(--ink-faint); font-size:0.8em; margin:6px 0;">Every student who takes part gets ONE QR code for the whole family and adds the guests (name and surname) in the app. The student sends the QR to the relatives. At the door the staff scans it, sees all the guests and ticks each one when they arrive; the others can be ticked later with the same QR. Nobody pays.</div>
-        <div style="font-size:0.88em; margin:6px 0;">🪑 Guest seats: <b>${compHallPeople()}</b> of <label style="display:inline;"><input type="number" min="1" value="${compCapacity()}" onchange="compSetCapacity(this.value)" style="width:70px; padding:3px 6px;"></label> invited. Dancers and helpers need no seat. No more invitations when it is full.</div>
+        <div style="font-size:0.88em; margin:6px 0;">🪑 Guest seats: <b>${compHallPeople()}</b> of <label style="display:inline;"><input type="number" min="1" value="${compCapacity()}" onchange="compSetCapacity(this.value)" style="width:70px; padding:3px 6px;"></label> invited. Dancers and helpers need no seat. No more invitations when it is full.<br><span class="faint">Theatre: 278 seats. The first 3 Platea rows A, B, C (46 seats, closest to the stage) are kept for judges and special guests, you decide who sits there. Platea rows K, L (left) and V, Z (right) are kept for our students. The other 218 seats are free seating for guests.</span></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
             <button class="btn btn-outline btn-sm" onclick="compGuestsPrintPdf()" ${compCoupons.length ? '' : 'disabled'}>🖨 Print the guest list (PDF)</button>
+            <button class="btn btn-outline btn-sm" onclick="compSeatMapOpen()">🪑 Seat map${compSeats && compSeats.length ? ' (' + compSeats.length + ' seats given)' : ''}</button>
             <button class="btn btn-outline btn-sm" onclick="compGuestsCsv()" ${compCoupons.length || compWalkins.length ? '' : 'disabled'}>Download CSV</button></div>
         ${compWalkins.length ? `<div style="font-size:0.85em; margin:6px 0;">🚪 <b>${compWalkins.length}</b> unknown guests written at the door: ${compWalkins.map((w) => escapeHtml(w.name + ' ' + w.surname) + ' (for ' + escapeHtml(w.for_name || '') + ')').join(', ')}</div>` : ''}
         <table style="width:100%; border-collapse:collapse; font-size:0.88em;">${rows || '<tr><td style="padding:6px 8px; color:var(--ink-faint);">No coupons yet.</td></tr>'}</table>
     </details>`;
+}
+// One ticket = ONE person. Entries that look like several people (commas, &, "e", 3+ words in the name) get an orange outline and a scissors button.
+const COMP_MULTI_SEP = /\s*(?:,|;|&|\+|\/|\s+e\s+|\s+ed\s+|\s+and\s+)\s*/i;
+function compLooksMulti(c) {
+    const n = String(c.guest_name || '').trim(), s = String(c.guest_surname || '').trim();
+    return COMP_MULTI_SEP.test(n) || COMP_MULTI_SEP.test(s) || n.split(/\s+/).length >= 3 || (n + ' ' + s).trim().split(/\s+/).length >= 5;
+}
+function compSplitGuess(c) {
+    const full = (String(c.guest_name || '') + ' ' + String(c.guest_surname || '')).trim();
+    const parts = full.split(COMP_MULTI_SEP).map((x) => x.trim()).filter(Boolean);
+    return parts.length > 1 ? parts : [full];
+}
+function compSplitCoupon(id) {
+    const c = compCoupons.find((x) => x.id === id);
+    if (!c) return;
+    taxModal('Split into one ticket per person',
+        `<p style="font-size:0.88em; margin-top:0;">Entered as: <b>${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())}</b></p>
+        <div class="field"><label>One person per line: Name Surname (first word = name, the rest = surname)</label>
+        <textarea id="compSplitText" rows="5" style="width:100%;">${escapeHtml(compSplitGuess(c).join('\n'))}</textarea></div>
+        <p style="font-size:0.8em; color:var(--ink-faint); margin-bottom:0;">Each line becomes its own guest ticket with its own code, for the same student. The old entry is removed.</p>`,
+        `<button class="btn btn-outline" onclick="closeTaxModal2()">Cancel</button> <button class="btn btn-primary" onclick="compSplitCouponSave(${id})">Split</button>`);
+}
+async function compSplitCouponSave(id) {
+    const c = compCoupons.find((x) => x.id === id);
+    if (!c) return;
+    const lines = String(document.getElementById('compSplitText').value || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    const people = lines.map((l) => { const i = l.indexOf(' '); return { name: i < 0 ? l : l.slice(0, i).trim(), surname: i < 0 ? '' : l.slice(i + 1).trim() }; });
+    if (!people.length) { alert('Write at least one person.'); return; }
+    const bad = people.find((p) => p.name.length < 2 || p.surname.length < 1);
+    if (bad) { alert('Every line needs a name AND a surname (an initial is fine): ' + (bad.name + ' ' + bad.surname).trim()); return; }
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const newCode = () => Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    const rows = people.map((p, i) => ({ event_id: c.event_id, student_id: c.student_id, guest_name: p.name, guest_surname: p.surname, guest_phone: i === 0 ? (c.guest_phone || null) : null, code: newCode() }));
+    const ins = await supabaseClient.from('comp_coupons').insert(rows).select();
+    if (ins.error) { alert('Not split: ' + ins.error.message); return; }
+    const del = await supabaseClient.from('comp_coupons').delete().eq('id', id);
+    if (del.error) { alert('New tickets were created but the old entry was not removed: ' + del.error.message); }
+    closeTaxModal2();
+    compCoupons = compCoupons.filter((x) => x.id !== id).concat(ins.data || []).sort((a, b) => a.id - b.id);
+    if (compSeats) compSeats = compSeats.filter((x) => x.coupon_id !== id);
+    renderCompetitionAdmin();
 }
 async function compDeleteCoupon(id) {
     if (!confirm('Delete this coupon?')) return;
     const { error } = await supabaseClient.from('comp_coupons').delete().eq('id', id);
     if (error) { alert('Not deleted: ' + error.message); return; }
     compCoupons = compCoupons.filter((c) => c.id !== id);
+    if (compSeats) compSeats = compSeats.filter((x) => x.coupon_id !== id);   // the database removes the seat with the guest
     renderCompetitionAdmin();
 }
 
@@ -893,21 +963,126 @@ function compGuestRows() {
 }
 function compGuestsCsv() {
     if ((!compCoupons || !compCoupons.length) && !compWalkins.length) { alert('No guests yet.'); return; }
-    const rows = [['Guest name', 'Guest surname', 'Invited by (student)', 'Phone of who invited', 'Parent name of the student', 'Family QR code', 'Came in']];
+    const rows = [['Guest name', 'Guest surname', 'Invited by (student)', 'Phone of who invited', 'Parent name of the student', 'Family QR code', 'Came in', 'Seat']];
     compCoupons.slice().sort((x, y) => String((compStudent(x.student_id) || {}).name || '').localeCompare(String((compStudent(y.student_id) || {}).name || '')) || x.id - y.id).forEach((c) => {
         const st = compStudent(c.student_id) || {};
         const fam = compFamilies.find((f) => f.student_id === c.student_id);
-        rows.push([c.guest_name, c.guest_surname || '', st.name || '', st.phone || '', st.parentName || '', fam ? fam.code : c.code, c.used_at ? 'yes' : 'no']);
+        rows.push([c.guest_name, c.guest_surname || '', st.name || '', st.phone || '', st.parentName || '', fam ? fam.code : c.code, c.used_at ? 'yes' : 'no', (compSeatOfCoupon(c.id) || {}).seat || '']);
     });
-    compWalkins.forEach((w) => { const st = (w.for_student_id && compStudent(w.for_student_id)) || {}; rows.push([w.name, w.surname, w.for_name + ' (walk-in)', st.phone || '', st.parentName || '', '', 'yes']); });
+    compWalkins.forEach((w) => { const st = (w.for_student_id && compStudent(w.for_student_id)) || {}; rows.push([w.name, w.surname, w.for_name + ' (walk-in)', st.phone || '', st.parentName || '', '', 'yes', '']); });
     compDownloadCsv('guests.csv', rows);
 }
-// Guest seats: 250 GUESTS at most (performers and helpers need no seat). Saved in comp_events.settings.capacity.
-function compCapacity() { return Number(((compEvent || {}).settings || {}).capacity) || 250; }
+// ---------- seat map of the theatre (competition_seats.sql) ----------
+// Platea left rows A-K, Platea right rows M-V, Galleria GA-GH = 278 seats. Rows A-C and M-O (46 seats) are kept for judges and special guests.
+// The official theatre plan has two more platea rows, L (left) and Z (right), 12 seats: not sold, kept for OUR STUDENTS (not counted in the 278). With the last rows K and V also ours, 278 - 46 reserved - 14 (K, V) = 218 guest seats.
+const COMP_SEAT_PL = { A: 6, B: 8, C: 9, D: 9, E: 9, F: 9, G: 9, H: 9, J: 8, K: 7, L: 6 };
+const COMP_SEAT_PR = { M: 6, N: 8, O: 9, P: 9, Q: 9, R: 9, S: 9, T: 9, U: 8, V: 7, Z: 6 };
+const COMP_SEAT_GAL = { GA: 16, GB: 16, GC: 16, GD: 14, GE: 12, GF: 12, GG: 13, GH: 13 };
+const COMP_SEAT_GOFF = { GA: 0, GB: 0, GC: 0, GD: 0, GE: 3, GF: 3, GG: 2, GH: 2 };
+const COMP_SEAT_RESERVED = ['A', 'B', 'C', 'M', 'N', 'O'];
+const COMP_SEAT_STUDENTS = ['K', 'L', 'V', 'Z'];   // the last two platea rows on each side: ours (K+L left, V+Z right = 26 seats)
+let compSeatSel = null;   // the seat clicked on the map, e.g. 'A-3'
+function compSeatOfCoupon(couponId) { return (compSeats || []).find((x) => x.coupon_id === couponId) || null; }
+function compSeatAssignment(seat) { return (compSeats || []).find((x) => x.seat === seat) || null; }
+function compSeatWho(a) {
+    if (a.coupon_id) { const c = (compCoupons || []).find((x) => x.id === a.coupon_id); return c ? (c.guest_name + ' ' + (c.guest_surname || '')).trim() : '?'; }
+    return a.label || '?';
+}
+function compSeatRowHtml(name, n, rev, off) {
+    const nums = [...Array(n)].map((_, i) => (rev ? n - i : i + 1));
+    const reserved = COMP_SEAT_RESERVED.includes(name);
+    const seats = nums.map((i) => {
+        const id = name + '-' + i, a = compSeatAssignment(id);
+        const stu = COMP_SEAT_STUDENTS.includes(name);
+        let bg = reserved ? '#e8c36a' : stu ? '#99f6e4' : '#d4d7e0', fg = '#000', title = id + (reserved ? ' (reserved)' : stu ? ' (for our students)' : ' (free seating)');
+        if (a) { bg = a.coupon_id ? '#2563eb' : '#7c3aed'; fg = '#fff'; title = id + ': ' + compSeatWho(a); }
+        const sel = compSeatSel === id ? 'outline:3px solid #dc2626; outline-offset:1px;' : '';
+        return `<span title="${escapeHtml(title)}" onclick="compSeatPick('${id}')" style="display:inline-block; width:20px; height:20px; border-radius:50%; background:${bg}; color:${fg}; font-size:9px; line-height:20px; text-align:center; cursor:pointer; flex:none; ${sel}">${i}</span>`;
+    }).join('');
+    const lab = `<span style="width:26px; font-size:0.75em; color:var(--ink-faint); flex:none; text-align:${rev ? 'left' : 'right'};">${name}</span>`;
+    return `<div style="display:flex; align-items:center; gap:4px; margin:4px 0; height:22px; justify-content:${rev ? 'flex-end' : 'flex-start'}; ${off ? 'margin-left:' + off * 24 + 'px;' : ''}">${rev ? seats + lab : lab + seats}</div>`;
+}
+function compSeatPanelHtml() {
+    if (!compSeatSel) return `<div style="font-size:0.85em; color:var(--ink-faint); margin:10px 0;">Click a seat to give it to someone.</div>`;
+    const a = compSeatAssignment(compSeatSel);
+    const reserved = COMP_SEAT_RESERVED.includes(compSeatSel.split('-')[0]);
+    const head = `<b>Seat ${escapeHtml(compSeatSel)}</b> · ${reserved ? 'reserved for judges / special guests' : COMP_SEAT_STUDENTS.includes(compSeatSel.split('-')[0]) ? 'kept for our students' : 'free seating'}`;
+    if (a) {
+        return `<div style="border:1px solid var(--border-soft,#eceef4); border-radius:8px; padding:10px; margin:10px 0; font-size:0.9em;">${head}<br>
+            Taken by <b>${escapeHtml(compSeatWho(a))}</b>${a.coupon_id ? ' (guest)' : ''}
+            <div style="margin-top:8px;"><button class="btn btn-outline btn-sm" onclick="compSeatFree(${a.id})">Free this seat</button></div></div>`;
+    }
+    const seated = new Set((compSeats || []).map((x) => x.coupon_id).filter(Boolean));
+    const options = (compCoupons || []).filter((c) => !seated.has(c.id))
+        .sort((x, y) => (x.guest_name + ' ' + (x.guest_surname || '')).localeCompare(y.guest_name + ' ' + (y.guest_surname || '')))
+        .map((c) => `<option value="${c.id}">${escapeHtml((c.guest_name + ' ' + (c.guest_surname || '')).trim())} (for ${escapeHtml((compStudent(c.student_id) || {}).name || '#' + c.student_id)})</option>`).join('');
+    return `<div style="border:1px solid var(--border-soft,#eceef4); border-radius:8px; padding:10px; margin:10px 0; font-size:0.9em;">${head}
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+            <select id="compSeatGuest" style="padding:4px 6px; max-width:260px;"><option value="">A guest from the list…</option>${options}</select>
+            <button class="btn btn-primary btn-sm" onclick="compSeatGive()">Give</button></div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+            <input id="compSeatLabel" placeholder="or write a name (judge, special guest)" style="padding:4px 6px; width:260px;">
+            <button class="btn btn-primary btn-sm" onclick="compSeatGive(true)">Give</button></div></div>`;
+}
+function compSeatMapBody() {
+    const order = (o) => Object.keys(o);
+    const given = (compSeats || []).slice().sort((a, b) => a.seat.localeCompare(b.seat, undefined, { numeric: true }));
+    const lg = (c, t) => `<span style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${c}; margin:0 4px -1px 12px;"></span>${t}`;
+    return `<div style="text-align:center;">
+        <div style="width:260px; margin:4px auto 14px; padding:8px; background:#ff9a45; color:#000; border:2px solid #000; font-weight:600;">Palco (stage)</div>
+        <div style="font-weight:700; margin:6px 0;">Platea</div>
+        <div style="display:flex; justify-content:center; gap:34px; flex-wrap:wrap;">
+            <div>${order(COMP_SEAT_PL).map((k) => compSeatRowHtml(k, COMP_SEAT_PL[k], true)).join('')}</div>
+            <div>${order(COMP_SEAT_PR).map((k) => compSeatRowHtml(k, COMP_SEAT_PR[k], false)).join('')}</div></div>
+        <div style="font-weight:700; margin:14px 0 6px;">Galleria</div>
+        <div style="display:inline-block;">${order(COMP_SEAT_GAL).map((k) => compSeatRowHtml(k, COMP_SEAT_GAL[k], false, COMP_SEAT_GOFF[k])).join('')}</div>
+        <div style="font-size:0.82em; margin-top:12px;">${lg('#e8c36a', 'Reserved (46)')}${lg('#d4d7e0', 'Free seating (218)')}${lg('#99f6e4', 'Our students, rows K, L, V, Z (26)')}${lg('#2563eb', 'Guest')}${lg('#7c3aed', 'Judge / special guest')}</div>
+        </div>
+        ${compSeatPanelHtml()}
+        <div style="font-size:0.85em; margin-top:8px;"><b>Seats given: ${given.length}</b>${given.length ? '<br>' + given.map((a) => `<span style="display:inline-block; margin:2px 8px 2px 0;"><b>${escapeHtml(a.seat)}</b> ${escapeHtml(compSeatWho(a))}</span>`).join('') : ''}</div>`;
+}
+function compSeatRefresh() { document.getElementById('taxGenModalBody').innerHTML = compSeatMapBody(); }
+function compSeatMapOpen() {
+    if (compSeats === null) { alert('Run competition_seats.sql in Supabase first.'); return; }
+    compSeatSel = null;
+    taxModal('Seat map · Teatro Pontevico', compSeatMapBody(), `<button class="btn btn-primary" onclick="compSeatClose()">Close</button>`);
+    document.querySelector('#taxGenericModal .modal-box').style.maxWidth = '820px';
+}
+function compSeatClose() {
+    closeTaxModal2();
+    renderCompetitionAdmin();
+    const d = document.querySelector('#compAdmin details[data-guests]'); if (d) d.open = true;
+}
+function compSeatPick(id) { compSeatSel = id; compSeatRefresh(); }
+async function compSeatGive(useLabel) {
+    if (!compSeatSel) return;
+    const row = { event_id: compEvent.id, seat: compSeatSel };
+    if (useLabel) {
+        row.label = String(document.getElementById('compSeatLabel').value || '').trim();
+        if (row.label.length < 2) { alert('Write a name first.'); return; }
+    } else {
+        const v = Number(document.getElementById('compSeatGuest').value);
+        if (!v) { alert('Choose a guest first.'); return; }
+        row.coupon_id = v;
+    }
+    const { data, error } = await supabaseClient.from('comp_seats').insert(row).select();
+    if (error) { alert('Not saved: ' + error.message); return; }
+    compSeats = compSeats.concat(data || []);
+    compSeatRefresh();
+}
+async function compSeatFree(id) {
+    const { error } = await supabaseClient.from('comp_seats').delete().eq('id', id);
+    if (error) { alert('Not freed: ' + error.message); return; }
+    compSeats = compSeats.filter((x) => x.id !== id);
+    compSeatRefresh();
+}
+
+// Guest seats: 218 GUESTS (278 - 46 reserved rows A-C/M-O - 14 seats of rows K and V kept for our students) at most (performers and helpers need no seat). Saved in comp_events.settings.capacity.
+function compCapacity() { return Number(((compEvent || {}).settings || {}).capacity) || 218; }
 function compParticipantsAndHelpers() { return compActiveEntries().filter((x) => x.do_solo || x.do_group || x.do_activity || x.do_volunteer).length; }
 function compHallPeople() { return compCoupons ? compCoupons.length : 0; }   // only the guests take a seat
 async function compSetCapacity(v) {
-    const n = Math.max(1, Math.floor(Number(v) || 250));
+    const n = Math.max(1, Math.floor(Number(v) || 218));
     const settings = { ...(compEvent.settings || {}), capacity: n };
     const { error } = await supabaseClient.from('comp_events').update({ settings }).eq('id', compEvent.id);
     if (error) { alert('Not saved: ' + error.message); return; }

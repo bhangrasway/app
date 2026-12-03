@@ -1,24 +1,34 @@
 <!doctype html>
-<html lang="en">
+<html lang="it">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Entry ticket · Bhangra Sway · Inter Academy Competition 2027</title>
+<title>Biglietto d'ingresso · Bhangra Sway · Inter Academy Bhangra Competition 2027</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="ticketjpg.js?v=7"></script>
 <style>
 :root{ --navy:#141a3a; --gold:#c9971c; --ink:#141a3a; --soft:#6e7496; --bg:#f4f1e8; }
 @media (prefers-color-scheme: dark){ :root{ --bg:#0f1330; } }
 *{ box-sizing:border-box; }
 body{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:16px; }
+.gold-shine, .gold{ background:linear-gradient(180deg, #d9a41a 0%, #b8860b 50%, #8c640a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; }
 .ticket{ width:100%; max-width:380px; background:#fffdf7; border:3px solid var(--gold); border-radius:22px; padding:22px 20px 18px; text-align:center; color:var(--ink); box-shadow:0 10px 30px rgba(0,0,0,.18); }
-.ticket img.logo{ width:76px; height:76px; border-radius:50%; }
-.brand{ letter-spacing:.3em; font-size:.78rem; font-weight:800; color:#8c640a; margin-top:6px; }
-h1{ font-size:1.15rem; margin:4px 0 2px; }
+.ticket img.logo{ width:84px; height:84px; border-radius:50%; }
+.brand{ letter-spacing:.3em; margin-right:-.3em; font-size:1.05rem; font-weight:900; margin-top:8px; }
+.divider{ display:flex; align-items:center; justify-content:center; gap:10px; margin:6px 0 8px; }
+.divider i{ display:block; width:46px; height:2px; background:linear-gradient(90deg, transparent, #c9971c); }
+.divider i:last-child{ background:linear-gradient(270deg, transparent, #c9971c); }
+.divider b{ width:7px; height:7px; background:#c9971c; transform:rotate(45deg); }
+h1{ font-size:1.1rem; margin:4px 0 2px; color:var(--ink); }
 .sub{ font-size:.84rem; color:var(--soft); }
-.qr{ background:#fff; border-radius:14px; padding:12px; margin:16px auto 8px; width:fit-content; border:1px solid #ece6d2; }
+.collab{ font-size:.66rem; letter-spacing:.22em; text-transform:uppercase; color:var(--soft); margin-top:10px; }
+.qr{ background:#fff; border-radius:14px; padding:12px; margin:16px auto 8px; width:fit-content; border:1px solid #e0d5ac; }
 .qr svg{ display:block; width:240px; height:240px; }
-.code{ font-size:2rem; font-weight:900; letter-spacing:.28em; margin-left:.28em; }
+.code{ font-size:2rem; font-weight:900; letter-spacing:.28em; margin-left:.28em; color:var(--ink); }
+.seats{ margin-top:8px; }
+.seats .st{ display:flex; justify-content:center; flex-wrap:wrap; gap:8px; align-items:baseline; font-size:1.05rem; margin:6px 0; color:var(--ink); }
+.seats .st b{ font-size:1.05rem; letter-spacing:.04em; color:#8c640a; }
 .free{ display:inline-block; margin-top:10px; padding:5px 14px; border-radius:999px; background:#e6f4ea; color:#1b6b34; font-weight:800; font-size:.85rem; }
 .note{ font-size:.8rem; color:var(--soft); margin-top:12px; line-height:1.45; }
 button{ margin-top:14px; padding:11px 22px; border-radius:12px; border:0; background:var(--navy); color:#fff; font-weight:800; font-size:1rem; cursor:pointer; }
@@ -29,29 +39,65 @@ button{ margin-top:14px; padding:11px 22px; border-radius:12px; border:0; backgr
 <body>
 <div class="ticket">
     <img class="logo" src="logo.png" alt="">
-    <div class="brand">BHANGRA SWAY</div>
-    <h1>Inter Academy Competition 2027</h1>
-    <div class="sub">Sunday 31 January 2027 · Teatro, Pontevico</div>
-    <div class="sub" style="font-size:.74rem; margin-top:2px;">in collaboration with <b>GB Events</b></div>
+    <div class="brand gold-shine">BHANGRA SWAY</div>
+    <div class="divider"><i></i><b></b><i></i></div>
+    <h1>Inter Academy Bhangra Competition 2027</h1>
+    <div class="sub">Domenica 31 gennaio 2027 · ore 15:00 · Teatro, Pontevico</div>
+    <div class="collab">in collaborazione con</div>
+    <img src="comp/partner.png" alt="Punjabi Cinema Italy &amp; G&amp;B Entertainment" style="height:52px; margin:6px auto 0; display:block;">
+    <div class="gold-shine" style="font-size:.78rem; font-weight:800; letter-spacing:.04em; margin-top:5px;">Punjabi Cinema Italy &amp; G&amp;B Entertainment</div>
     <div class="qr" id="qr"></div>
-    <div class="code" id="code"></div>
-    <div class="free">Free entry · Ingresso gratuito · Entry muft</div>
-    <div class="note"><b>One QR for the whole family.</b> Show it (or the code) at the entrance.<br><b>Un solo QR per tutta la famiglia.</b> Mostralo (o il codice) all'ingresso.<br><b>Poore parivaar layi ikko QR.</b> Darwaze te dikhao.</div>
-    <button onclick="window.print()">Print / Stampa</button>
+    <div class="code gold" id="code"></div>
+    <div class="seats" id="seats"></div>
+    <div class="free">Ingresso gratuito</div>
+    <div class="note"><b>Un solo QR per tutta la famiglia.</b> Mostralo (o il codice) all’ingresso.</div>
+    <button id="dlBtn" onclick="downloadTicketJpg()">Scarica JPG</button>
 </div>
 <script>
 (function () {
+    var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdlZXFjeWZua2dhbWNqY2x1bGF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwNDYyNjMsImV4cCI6MjA5NzYyMjI2M30.FPEQGtuDMxWK8GnPNQfh88ubXlQ2EIkV7X6FZN_TQpo';
     var c = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     var qrBox = document.getElementById('qr');
-    if (!c) { qrBox.innerHTML = '<span class="err">No code in this link.</span>'; return; }
+    if (!c) { qrBox.innerHTML = '<span class="err">Nessun codice in questo link.</span>'; return; }
     document.getElementById('code').textContent = c;
     try {
         var q = qrcode(0, 'M');
         q.addData(c);
         q.make();
         qrBox.innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
-    } catch (e) { qrBox.innerHTML = '<span class="err">Could not draw the QR. Use the code.</span>'; }
+        window.__ticketQr = { n: q.getModuleCount(), dark: function (r, c) { return q.isDark(r, c); } };
+    } catch (e) { qrBox.innerHTML = '<span class="err">Impossibile disegnare il QR. Usa il codice.</span>'; }
+    // The seats given to this family (written by the organiser): seat number + guest name under the code. Nothing shows if no seat was given.
+    fetch('https://geeqcyfnkgamcjclulay.supabase.co/rest/v1/rpc/get_family_seats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY },
+        body: JSON.stringify({ p_code: c })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+        var g = (d && d.guests) || [];
+        // one line per guest: 'Harpreet Kaur (D 4)'  ('D-4' = row D, seat 4; 'GB-7' = galleria row GB, seat 7)
+        if (g.length) document.getElementById('seats').innerHTML = g.map(function (x) {
+            var n = document.createElement('span'); n.className = 'n'; n.textContent = x.name;
+            var b = document.createElement('b'); b.textContent = '(' + (/^G[A-Z]-/.test(x.seat) ? 'Galleria' : 'Platea') + ' ' + String(x.seat).replace('-', ' ') + ')';
+            var row = document.createElement('div'); row.className = 'st'; row.appendChild(n); row.appendChild(b);
+            return row.outerHTML;
+        }).join('');
+    }).catch(function () {});
 })();
+
+// Saves the ticket as a picture (JPG): logo, QR, code and the seats, same design as this page.
+function downloadTicketJpg() {
+    var code = (document.getElementById('code').textContent || '').trim();
+    var qrData = window.__ticketQr;
+    if (!code || !qrData) { alert('Nessun biglietto da salvare.'); return; }
+    var btn = document.getElementById('dlBtn'); btn.disabled = true;
+    var seats = Array.prototype.map.call(document.querySelectorAll('#seats .st'), function (r) { return { seat: r.querySelector('b').textContent.replace(/[()]/g, ''), name: r.querySelector('.n').textContent }; });
+    drawTicketJpg({ code: code, qr: qrData, seats: seats }).then(function (blob) {
+        btn.disabled = false;
+        if (!blob) { alert('Impossibile creare l'+String.fromCharCode(39)+'immagine.'); return; }
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'biglietto-' + code + '.jpg';
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    });
+}
 </script>
 </body>
 </html>

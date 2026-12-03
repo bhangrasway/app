@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bhangra Sway - trophy stickers (1st, 2nd, 3rd)</title>
+<!--
+  Rectangle stickers for the trophies. Three sizes, like the trophies: 1st = largest, 2nd = medium, 3rd = small.
+  The sizes below are only placeholders. Change them in the address bar when you know the real ones (millimetres):
+    stickers.html?w1=100&h1=55&w2=85&h2=47&w3=70&h3=38
+  Optional line under the title (what it was won in):  &line=Solo%20%C2%B7%20Category%20B
+  Everything inside scales with the height, so any size keeps the same design.
+-->
+<style>
+:root{ --navy:#141a3a; --navy2:#0f1330; }
+*{ box-sizing:border-box; }
+body{ margin:0; background:#e9e6dc; font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:#222; }
+.bar{ padding:14px 18px; background:#141a3a; color:#f4f5fb; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+.bar b{ color:#f6cf3e; }
+.bar button{ background:linear-gradient(180deg,#f9dd6a,#d99a12); color:#3a2600; border:0; border-radius:10px; padding:9px 18px; font-weight:800; cursor:pointer; }
+.sheet{ background:#0a0a0a; padding:22px 18px 40px; display:flex; flex-direction:column; gap:26px; align-items:flex-start; }
+.cap{ font-size:13px; color:#cfcfcf; margin-bottom:6px; font-weight:700; }
+
+/* ---- one sticker: everything is a multiple of --u (one tenth of the height) ---- */
+.stk{
+    --u: calc(var(--h) / 10);
+    width:var(--w); height:var(--h); position:relative; overflow:hidden; color:#fff;
+    background:transparent;   /* printed on clear sticker paper, the black base of the trophy shows through */
+    border-radius:calc(var(--u) * .55);
+    display:flex; align-items:center; gap:calc(var(--u) * .8);
+    padding:calc(var(--u) * .8) calc(var(--u) * 1);
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+/* metallic frame: two thin lines */
+.stk::before{ content:""; position:absolute; inset:calc(var(--u) * .22); border-radius:calc(var(--u) * .38); padding:calc(var(--u) * .09); background:var(--metal); -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; pointer-events:none; }
+.stk::after{ content:""; position:absolute; inset:calc(var(--u) * .5); border-radius:calc(var(--u) * .2); border:calc(var(--u) * .03) solid var(--line); pointer-events:none; }
+.logo{ flex:0 0 auto; width:calc(var(--u) * 4.9); height:calc(var(--u) * 4.9); border-radius:50%; padding:calc(var(--u) * .14); background:var(--metal); display:flex; }
+.logo img{ width:100%; height:100%; border-radius:50%; display:block; background:#000; }
+.txt{ flex:1 1 auto; min-width:0; text-align:center; }
+.metal{ background:var(--metal); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; }
+.brand{ font-weight:900; font-size:calc(var(--u) * .62); letter-spacing:.3em; margin-right:-.3em; text-transform:uppercase; line-height:1; white-space:nowrap; }
+.place{ font-weight:900; font-size:calc(var(--u) * 1.85); line-height:1; margin:calc(var(--u) * .22) 0 calc(var(--u) * .1); letter-spacing:.02em; text-transform:uppercase; white-space:nowrap; }
+.place small{ font-size:.5em; letter-spacing:.14em; font-weight:900; margin-left:.1em; vertical-align:.28em; }
+.rule{ display:flex; align-items:center; justify-content:center; gap:calc(var(--u) * .3); margin:calc(var(--u) * .1) 0 calc(var(--u) * .2); }
+.rule i{ display:block; width:calc(var(--u) * 1.4); height:calc(var(--u) * .045); background:linear-gradient(90deg, transparent, var(--c3)); }
+.rule i:last-child{ background:linear-gradient(270deg, transparent, var(--c3)); }
+.rule b{ width:calc(var(--u) * .2); height:calc(var(--u) * .2); background:var(--c2); transform:rotate(45deg); }
+.name{ font-weight:800; font-size:calc(var(--u) * .56); line-height:1.15; color:#fff; letter-spacing:.01em; text-shadow:0 0 .01em #fff; }
+.line{ font-weight:700; font-size:calc(var(--u) * .56); color:var(--c2); margin-top:calc(var(--u) * .12); letter-spacing:.04em; min-height:calc(var(--u) * .7); white-space:nowrap; }
+.collab{ display:flex; align-items:center; justify-content:center; gap:calc(var(--u) * .4); margin-top:calc(var(--u) * .3); white-space:nowrap; }
+.collab span{ font-size:calc(var(--u) * .34); letter-spacing:.14em; text-transform:uppercase; color:#f1f3ff; font-weight:800; }
+.collab img{ height:calc(var(--u) * 1.5); display:block; }
+
+/* all three stickers are gold (like the 1st) */
+.first, .second, .third { --metal:linear-gradient(135deg,#fffbe3 0%,#ffe45c 30%,#ffc619 58%,#fff4a8 82%,#ffd24a 100%); --c2:#ffe45c; --c3:#ffc619; --line:rgba(255,228,92,.8); }
+
+@media print{
+    body{ background:#fff; }
+    .bar,.cap{ display:none; }
+    .sheet{ background:none; padding:0; gap:6mm; }
+    @page{ margin:8mm; }
+}
+</style>
+</head>
+<body>
+<div class="bar"><div><b>Trophy stickers</b>: 1st, 2nd, 3rd. Transparent background (the black trophy base shows through). Sizes are examples: tell me the real ones.</div><button onclick="window.print()">Print</button></div>
+<div class="sheet" id="sheet"></div>
+<script>
+(function () {
+    var p = new URLSearchParams(location.search);
+    var line = p.get('line') || 'Solo · Category B';
+    var defs = [
+        { cls: 'first',  n: '1', suf: 'st', word: 'Place', w: 100, h: 55, cap: '1st place – largest trophy' },
+        { cls: 'second', n: '2', suf: 'nd', word: 'Place', w: 85,  h: 47, cap: '2nd place – medium trophy' },
+        { cls: 'third',  n: '3', suf: 'rd', word: 'Place', w: 70,  h: 38, cap: '3rd place – small trophy' }
+    ];
+    var html = '';
+    defs.forEach(function (d, i) {
+        var k = i + 1, w = parseFloat(p.get('w' + k)) || d.w, h = parseFloat(p.get('h' + k)) || d.h;
+        html += '<div><div class="cap">' + d.cap + ' · ' + w + ' × ' + h + ' mm</div>' +
+        '<div class="stk ' + d.cls + '" style="--w:' + w + 'mm; --h:' + h + 'mm;">' +
+            '<div class="logo"><img src="logo.png" alt=""></div>' +
+            '<div class="txt">' +
+                '<div class="brand metal">Bhangra Sway</div>' +
+                '<div class="place metal">' + d.n + '<small>' + d.suf.toUpperCase() + '</small> ' + d.word + '</div>' +
+                '<div class="rule"><i></i><b></b><i></i></div>' +
+                '<div class="name">Inter Academy Bhangra<br>Competition 2027</div>' +
+                '<div class="line">' + line.replace(/</g, '&lt;') + '</div>' +
+                '<div class="collab"><span>in collaboration with</span><img src="comp/partner.png" alt="Punjabi Cinema Italy &amp; G&amp;B Entertainment"></div>' +
+            '</div>' +
+        '</div></div>';
+    });
+    document.getElementById('sheet').innerHTML = html;
+})();
+</script>
+</body></html>

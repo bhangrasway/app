@@ -282,11 +282,9 @@ function compBoardExportPdf() {
     const sortNames = (l) => l.sort((a, b) => a.localeCompare(b));
     const teams = compTeams.slice().sort((a, b) => (a.category + a.name).localeCompare(b.category + b.name))
         .map((t) => ({ t, list: sortNames(compBoardPeople().filter((e) => e.team_id === t.id).map(nameOf)) })).filter((x) => x.list.length);
-    const solos = { A: [], B: [] };
-    compActiveEntries().filter((e) => e.do_solo && (e.category === 'A' || e.category === 'B')).forEach((e) => solos[e.category].push(nameOf(e)));
-    sortNames(solos.A); sortNames(solos.B);
+    const solos = sortNames(compActiveEntries().filter((e) => e.do_solo).map(nameOf));   // solo = one competition, no category
     const extras = sortNames(compActiveEntries().filter((e) => e.do_activity).map(nameOf));
-    const soloAny = solos.A.length + solos.B.length + extras.length;
+    const soloAny = solos.length + extras.length;
     if (!teams.length && !soloAny) { alert('There are no teams, solo performers or extra activities yet.'); return; }
 
     const title = 'Bhangra Sway · Inter Academy Competition 2027';
@@ -355,9 +353,7 @@ function compBoardExportPdf() {
         });
         y += 6;
     };
-    ['B', 'A'].forEach((cat) => {
-        if (solos[cat].length) chips(solos[cat], 'SOLO PERFORMERS · ' + CAT[cat].label, cat === 'B' ? [30, 136, 229] : [229, 57, 112]);
-    });
+    if (solos.length) chips(solos, 'SOLO PERFORMERS (one competition, no category)', [30, 136, 229]);
     if (extras.length) chips(extras, 'EXTRA ACTIVITIES (not a competition)', [67, 160, 71]);
 
     // ---- trophies needed (the same guess as the Shopping list) ----

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teatro Pontevico - seat map</title>
+<style>
+body{margin:0;background:#14110d;color:#f3ead7;font-family:system-ui,Segoe UI,sans-serif;text-align:center;padding:16px}
+h1{font-size:1.2em;margin:4px 0 2px;color:#e8c36a} .sub{opacity:.7;font-size:.85em;margin-bottom:10px}
+.stage{width:260px;margin:8px auto 18px;padding:8px;background:#ff9a45;color:#000;border:2px solid #000;font-weight:600}
+.blocks{display:flex;justify-content:center;gap:34px;flex-wrap:wrap}
+.row{display:flex;align-items:center;gap:4px;margin:4px 0;height:22px}
+.row .l{width:26px;font-size:.75em;opacity:.8}
+.blk .row{justify-content:flex-end}.blk.r .row{justify-content:flex-start}
+.s{width:20px;height:20px;border-radius:50%;background:#b9b9b9;color:#000;font-size:9px;line-height:20px;cursor:default}
+.res .s{background:#e8c36a}
+.stu .s{background:#99f6e4}
+.spare .s{background:#6b6355}
+.s:hover{outline:2px solid #fff}
+h2{font-size:1em;margin:22px 0 6px;color:#e8c36a}
+.leg{margin-top:20px;font-size:.85em}.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px -1px 12px}
+.gal .row{justify-content:flex-start} .gal{display:inline-block}
+</style></head><body>
+<h1>Teatro Pontevico - seat map</h1>
+<div class="sub">The first 3 platea rows (gold) are reserved: the organiser decides who sits there. All other seats: free seating. Hover a seat to see its number.</div>
+<div class="stage">Palco</div>
+<h2>Platea</h2><div class="blocks"><div class="blk l" id="pl"></div><div class="blk r" id="pr"></div></div>
+<h2>Galleria</h2><div id="gl"></div>
+<div class="leg"><i style="background:#e8c36a"></i>Reserved, first 3 rows (46)<i style="background:#99f6e4"></i>Our students, rows K, L, V, Z (26)<i style="background:#b9b9b9"></i>Free seating for guests (218)</div>
+<script>
+const L={A:6,B:8,C:9,D:9,E:9,F:9,G:9,H:9,J:8,K:7,L:6}, R={M:6,N:8,O:9,P:9,Q:9,R:9,S:9,T:9,U:8,V:7,Z:6};
+const G={GA:16,GB:16,GC:16,GD:14,GE:12,GF:12,GG:13,GH:13}, GOFF={GA:0,GB:0,GC:0,GD:0,GE:3,GF:3,GG:2,GH:2};
+const STU=['K','L','V','Z'];   // our students
+const RES=['A','B','C','M','N','O'];   // first 3 rows of platea (A-C left, M-O right): the owner decides who sits there
+const row=(name,n,rev,res,off)=>{const d=document.createElement('div');d.className='row'+(res?' res':'')+(STU.includes(name)?' stu':'');
+  const lab=`<span class="l">${name}</span>`;let h='';
+  for(let i=1;i<=n;i++)h+=`<span class="s" title="${name} - seat ${i}">${i}</span>`;
+  const seats=[...Array(n)].map((_,i)=>rev?n-i:i+1).map(i=>`<span class="s" title="${name} - seat ${i}">${i}</span>`).join('');
+  d.innerHTML=(rev?seats+lab:lab+seats);if(off)d.style.marginLeft=off*24+'px';return d;};
+for(const k in L)document.getElementById('pl').append(row(k,L[k],true,RES.includes(k)));
+for(const k in R)document.getElementById('pr').append(row(k,R[k],false,RES.includes(k)));
+for(const k in G){const r=row(k,G[k],false,false,GOFF[k]);document.getElementById('gl').append(r);}
+document.getElementById('gl').className='gal';
+</script></body></html>

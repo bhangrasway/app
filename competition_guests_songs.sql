@@ -6,7 +6,7 @@
 --  1. GUESTS (parents and others). Every student who takes part can add as many guests as they want. For each
 --     guest: name and surname (the phone was dropped, the code is enough). Nobody pays at the door. Each guest gets a code and a
 --     QR code of it (the door scans it). The Door screen shows how many guests came and how many are still to come.
---     250 seats for the GUESTS (comp_events.settings.capacity). Performers and helpers get no seat and are not counted: no more invitations after 250 guests.
+--     218 seats for the GUESTS (278 minus the first 3 platea rows and rows K, V kept for our students) (comp_events.settings.capacity). Performers and helpers get no seat and are not counted: no more invitations after 250 guests.
 --       comp_coupons.guest_surname, comp_coupons.guest_phone   (new columns)
 --       get_my_coupons_by_phone / add_my_coupon_by_phone (6 arguments, no limit) / comp_door_coupon
 --  2. SONG DETAILS, to be submitted later. A song can be a mix of many songs, so every song has a LIST of tracks;
@@ -85,8 +85,8 @@ begin
     if not public._comp_student_takes_part(v_event.id, p_student_id) then
         return jsonb_build_object('status', 'not_eligible');
     end if;
-    -- 250 seats for the GUESTS (comp_events.settings.capacity). Performers and helpers need no seat and are not counted.
-    v_cap := coalesce((v_event.settings ->> 'capacity')::integer, 250);
+    -- 218 seats for the GUESTS (278 minus the first 3 platea rows and rows K, V kept for our students) (comp_events.settings.capacity). Performers and helpers need no seat and are not counted.
+    v_cap := coalesce((v_event.settings ->> 'capacity')::integer, 218);
     if (select count(*) from public.comp_coupons c where c.event_id = v_event.id) >= v_cap then
         return jsonb_build_object('status', 'hall_full');
     end if;
@@ -167,7 +167,7 @@ begin
         'now', now(),
         'guests', jsonb_build_object('invited', (select count(*) from public.comp_coupons c where c.event_id = v_event.id),
                                      'came', (select count(*) from public.comp_coupons c where c.event_id = v_event.id and c.used_at is not null),
-                                     'capacity', coalesce((v_event.settings ->> 'capacity')::integer, 250),
+                                     'capacity', coalesce((v_event.settings ->> 'capacity')::integer, 218),
                                      'participants', (select count(*) from public.comp_entries e where e.event_id = v_event.id and not e.withdrawn and (e.do_solo or e.do_group or e.do_activity or e.do_volunteer))),
         'event', jsonb_build_object('id', v_event.id, 'title', v_event.title, 'status', v_event.status, 'settings', v_event.settings),
         'walkins', case when p_role = 'staff' then coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'name', trim(w.name || ' ' || w.surname), 'for', w.for_name, 'at', w.created_at) order by w.id)

@@ -9,7 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="comp-score.js?v=14"></script>
+<script src="comp-score.js?v=15"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -68,8 +68,14 @@ table{ width:100%; border-collapse:collapse; } th{ text-align:left; color:var(--
 /* projector */
 body.projector{ overflow:hidden; background:radial-gradient(1200px 700px at 50% -10%, #2a3580 0%, var(--bg) 60%); }
 .proj{ height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4vh 4vw; }
-.proj-title{ position:fixed; top:3vh; left:0; right:0; text-align:center; font-weight:800; font-size:2.2vh; letter-spacing:6px; color:var(--saffron); text-transform:uppercase; }
-.proj-code{ font-size:4.2vh; font-weight:900; color:var(--saffron); letter-spacing:3px; }
+.proj-title{ position:fixed; top:3vh; left:0; right:0; text-align:center; font-weight:700; font-size:2.2vh; letter-spacing:6px; color:#dfe3f6; text-transform:uppercase; }
+@keyframes brandSweep { 0% { background-position:92% 0, 0 0; } 55%, 100% { background-position:8% 0, 0 0; } }
+@keyframes brandGlow { 0%, 100% { filter:drop-shadow(0 0 .6vh rgba(246,207,62,.35)); } 50% { filter:drop-shadow(0 0 2.2vh rgba(255,214,90,.8)); } }
+/* gold text with a white shine that sweeps left to right: the projector name, partner name */
+.gold-shine{ background:linear-gradient(105deg, transparent 41%, rgba(255,255,255,.6) 46%, #fff 50%, rgba(255,255,255,.6) 54%, transparent 59%) 92% 0 / 300% 100% no-repeat, linear-gradient(180deg, #fff3b8 0%, #f6cf3e 34%, #d99a12 62%, #f9dd6a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; animation:brandSweep 4s ease-in-out infinite; }
+.gold-text{ background:linear-gradient(180deg, #fff3b8 0%, #f6cf3e 34%, #d99a12 62%, #f9dd6a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; filter:drop-shadow(0 .3vh .8vh rgba(246,207,62,.3)); }
+#topTitle b{ color:var(--gold); }
+.proj-code{ font-size:4.2vh; font-weight:900; color:var(--gold); letter-spacing:3px; }
 .proj-name{ font-size:11vh; font-weight:900; line-height:1.02; margin:1.5vh 0; }
 .proj-team{ font-size:3.6vh; color:var(--soft); font-weight:700; }
 .proj-timer{ font-size:16vh; margin-top:3vh; }
@@ -113,6 +119,6 @@ body.projector{ overflow:hidden; background:radial-gradient(1200px 700px at 50% 
 const SUPABASE_URL = 'https://geeqcyfnkgamcjclulay.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdlZXFjeWZua2dhbWNqY2x1bGF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwNDYyNjMsImV4cCI6MjA5NzYyMjI2M30.FPEQGtuDMxWK8GnPNQfh88ubXlQ2EIkV7X6FZN_TQpo';
 </script>
-<script src="comp-live.js?v=75"></script>
+<script src="comp-live.js?v=103"></script>
 </body>
 </html>
