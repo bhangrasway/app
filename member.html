@@ -22,7 +22,7 @@
     try { if (!localStorage.getItem('bs_lang')) localStorage.setItem('bs_lang', 'it'); } catch {}
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="i18n.js?v=62"></script>
+<script src="i18n.js?v=63"></script>
 <script src="seatpick.js?v=5"></script>
 <script src="ticketjpg.js?v=7"></script>
 <script src="anagrafica.js?v=3"></script>
@@ -2280,6 +2280,17 @@ async function loadCompetitionCard() {
     renderCompetitionBanner();
     loadCouponCard();
     loadSongTracks();
+    loadMyCertificate();
+}
+// The student's own certificates (a PDF made in Control after the show): competition_certificates.sql
+let myCertUrl = null;
+async function loadMyCertificate() {
+    myCertUrl = null;
+    try {
+        const { data } = await supabaseClient.rpc('get_my_certificate_by_phone', { p_student_id: selectedMember.id, p_phone: enteredPhone, p_passcode: enteredPasscode });
+        if (data && data.status === 'ok' && data.path) myCertUrl = supabaseClient.storage.from('comp-songs').getPublicUrl(data.path).data.publicUrl;
+    } catch (e) { /* not published yet */ }
+    if (myCertUrl && myCompetition) renderCompetitionCard();
 }
 // Short pointer on the first tab while registration is open and this
 // student has not registered yet, so nobody misses it.
@@ -2368,11 +2379,15 @@ function renderCompetitionCard() {
         <p class="error-text" id="compError"></p>
     </details>`;
     const songsBox = entry && (entry.do_solo || entry.do_group) && event.songs_open ? compSongsBox(entry, team) : '';
+    const certBox = myCertUrl ? `<div style="margin-top:12px; padding:12px; border-radius:var(--radius-sm); border:1px solid var(--accent); background:var(--surface);">
+        <div style="font-weight:800;">🏆 ${escapeHtml(t('mv2_cert_title'))}</div>
+        <div style="color:var(--ink-soft); font-size:0.86em; margin-top:4px;">${escapeHtml(t('mv2_cert_sub'))}</div>
+        <a class="btn btn-block btn-primary" style="margin-top:8px; text-align:center; text-decoration:none;" href="${escapeHtml(myCertUrl)}" target="_blank" rel="noopener">${escapeHtml(t('mv2_cert_btn'))}</a></div>` : '';
     document.getElementById('compCard').innerHTML = `
         <h3 style="font-size:1.05em; margin:0 0 4px;">${escapeHtml(t('mv2_comp_title'))}</h3>
         <div style="color:var(--ink-soft); font-size:0.88em; line-height:1.45;">${escapeHtml(t('mv2_comp_sub', { fee: event.fee }))}</div>
         <a href="comp/manifesto.pdf" target="_blank" rel="noopener" style="display:inline-block; margin-top:6px; font-size:0.88em; font-weight:600;">${escapeHtml(t('mv2_comp_rules'))}</a>
-        ${regBox}${songsBox}`;
+        ${certBox}${regBox}${songsBox}`;
 }
 let compRegOpen = null;   // null = not touched yet
 const COMP_BOX_STYLE = 'margin-top:12px; border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:10px 12px; background:var(--surface);';

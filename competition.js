@@ -144,6 +144,8 @@ function compActivities() { return compActiveEntries().filter((x) => x.do_activi
 function compIsActivityOnly(x) { return x.do_activity && !x.do_solo && !x.do_group; }
 
 // How many trophies to buy: one per person, winners get a big one.
+// New beginners who will join but are not registered yet: they get the medium trophy too (comp_events.settings.shopping.new_beginners, 5 until changed)
+function compNewBeginners() { const v = Number(compShopping().new_beginners); return Number.isFinite(v) && compShopping().new_beginners !== undefined ? Math.max(0, v) : 5; }
 function compTrophyEstimate() {
     const people = compParticipants();
     // A guess from the teams you made. Any team of a category can come 1st, 2nd or 3rd, so for each place I count
@@ -162,21 +164,32 @@ function compTrophyEstimate() {
         teamsInfo[cat] = sizes;
         const avg = sizes.length ? Math.ceil(sizes.reduce((p, q) => p + q, 0) / sizes.length) : 0;
         parts[cat] = { avg, teams: sizes.length };
+        if (cat === 'B') {
+            // Beginner groups: EVERY member of every group gets the same MEDIUM trophy, whatever the place. The number is exact.
+            // Plus the new beginners who are not registered yet (typed in the shopping list, 5 for now): they dance in a beginner group too.
+            const all = sizes.reduce((p, q) => p + q, 0);
+            const nb = compNewBeginners();
+            tiers[1] += all + nb; sure.tiers[1] += all + nb; maxWinners += all;
+            return;
+        }
         // SURE part: whoever wins, a place always holds at least the smallest team of the category
         const minSize = sizes.length ? sizes[sizes.length - 1] : 0;
         for (let i = 0; i < 3; i++) sure.tiers[i] += (sizes.length > i ? minSize : 0);
         maxWinners += sizes.slice(0, 3).reduce((p, q) => p + q, 0);
-        for (let i = 0; i < 3; i++) tiers[i] += (sizes.length > i ? avg : 0);
+        // MAX (no ties): any team can take any place, so each place needs the size of the biggest team of the category
+        for (let i = 0; i < 3; i++) tiers[i] += (sizes.length > i ? (sizes[0] || 0) : 0);
     });
-    tiers[0] += 1;   // spare largest trophy for one more dancer
     // Participant trophies are for solo/group people only; everybody who did the extra activity has an extra trophy of their own.
     const compete = people.filter((x) => x.do_solo || x.do_group).length;
     const extraAll = people.filter((x) => x.do_activity).length;
     sure.participant = Math.max(0, compete - maxWinners);
     // GUESS for the participant trophies: everybody except the members of the podium teams (3 teams per category,
     // an average-sized team each). Never below the sure number, never above everybody.
-    const teamWinners = ['A', 'B'].reduce((t, cat) => t + Math.min(3, parts[cat].teams) * parts[cat].avg, 0);
-    const participantGuess = Math.min(compete, Math.max(sure.participant, compete - teamWinners));
+    const teamWinners = Math.min(3, parts.A.teams) * parts.A.avg + (teamsInfo.B || []).reduce((p, q) => p + q, 0);   // A podium + every beginner group member
+    // MAX participants = the podium A teams are the smallest ones (nobody ties)
+    const aSizes = (teamsInfo.A || []).slice().sort((p, q) => p - q);
+    const minWinTeams = aSizes.slice(0, Math.min(3, aSizes.length)).reduce((p, q) => p + q, 0) + (teamsInfo.B || []).reduce((p, q) => p + q, 0);
+    const participantGuess = Math.min(compete, Math.max(sure.participant, compete - minWinTeams));
     const extraOnly = people.filter((x) => x.do_activity && !x.do_solo && !x.do_group).length;
     return { people: people.length, compete, extraAll, participantGuess, extraOnly, tiers, teamsInfo, parts, sure, maxBig: tiers.reduce((p, q) => p + q, 0) };
 }
@@ -265,7 +278,7 @@ function renderCompetitionAdmin() {
         </div>
         <div style="font-size:0.85em; color:var(--ink-soft); margin-bottom:12px;">
             ${compTimeHtml()}
-            🏆 Trophies: <b>${tr.people}</b> people take part, so at least ${tr.people} trophies. Sizes: <b>largest</b> for 1st place, <b>medium</b> for 2nd, <b>small</b> for 3rd (every member of a podium team gets his own), and one <b>participant</b> trophy for every solo/group dancer who won nothing. <b>Extra activity</b>: everybody who does it has an extra trophy of their own, on top (also if they dance solo or group). Your teams (people per team): B <b>${tr.teamsInfo.B.join(', ') || '-'}</b> · A <b>${tr.teamsInfo.A.join(', ') || '-'}</b>; the trophy numbers are a guess from these. The exact numbers appear in the Control → Certificates tab after the results. 🎁 Volunteers (${compVolunteers().length} so far), judges and sponsors also get a thank-you gift.
+            🏆 Trophies: <b>${tr.people}</b> people take part, so at least ${tr.people} trophies. Sizes: <b>largest</b> for 1st place, <b>medium</b> for 2nd, <b>small</b> for 3rd (every member of a podium team gets his own). <b>Category B (beginners)</b>: every member of every group gets one <b>medium</b> trophy, whatever the place. And one <b>participant</b> trophy for every solo/group dancer who won nothing. <b>Extra activity</b>: everybody who does it has an extra trophy of their own, on top (also if they dance solo or group). Your teams (people per team): B <b>${tr.teamsInfo.B.join(', ') || '-'}</b> · A <b>${tr.teamsInfo.A.join(', ') || '-'}</b>; the trophy numbers are a guess from these. The exact numbers appear in the Control → Certificates tab after the results. 🎁 Volunteers (${compVolunteers().length} so far), judges and sponsors also get a thank-you gift.
         </div>
         ${compShoppingHtml(tr)}
         ${compBudgetHtml(tr)}
@@ -671,7 +684,7 @@ async function compCopySecret(role) {
 }
 
 // ---------- shopping list: trophies and thank-you gifts ----------
-// "Needed" is what to buy (an upper estimate for trophies, until the results are in),
+// "Needed" is what to buy (the maximum for trophies, no ties),
 // "Bought" is typed by the coach, "Still to buy" is the difference.
 // Saved in comp_events.settings.shopping so every device sees the same.
 // the four name lists the coach types in Control → Certificates (comp_events.settings.lists)
@@ -681,10 +694,10 @@ function compShoppingHtml(tr) {
     const sh = compShopping();
     const num = (k, d) => (Number.isFinite(Number(sh[k])) && sh[k] !== undefined && sh[k] !== null && sh[k] !== '' ? Number(sh[k]) : d);
     const rows = [
-        { key: 'tier1', label: 'Largest trophies (1st place)', need: tr.tiers[0], sure: tr.sure.tiers[0], fixed: true, hint: 'a guess: a solo winner + an average team per category, +1 spare' },
-        { key: 'tier2', label: 'Medium trophies (2nd place)', need: tr.tiers[1], sure: tr.sure.tiers[1], fixed: true, hint: 'up to, same way' },
-        { key: 'tier3', label: 'Small trophies (3rd place)', need: tr.tiers[2], sure: tr.sure.tiers[2], fixed: true, hint: 'up to, same way' },
-        { key: 'participant', label: 'Participant trophies', need: tr.participantGuess ?? tr.compete, sure: tr.sure.participant, fixed: true, hint: `a guess: the ${tr.compete} solo/group people minus the members of the podium teams` },
+        { key: 'tier1', label: 'Largest trophies (1st place)', need: tr.tiers[0], sure: tr.sure.tiers[0], fixed: true, hint: 'max: 1 solo winner + the biggest A team' },
+        { key: 'tier2', label: 'Medium trophies (2nd place + every beginner)', need: tr.tiers[1], sure: tr.sure.tiers[1], fixed: true, hint: `every beginner-group member: ${(tr.teamsInfo.B || []).reduce((p, q) => p + q, 0)} registered + ${compNewBeginners()} new, plus 1 solo winner and the biggest A team` },
+        { key: 'tier3', label: 'Small trophies (3rd place)', need: tr.tiers[2], sure: tr.sure.tiers[2], fixed: true, hint: 'max: 1 solo winner + the biggest A team' },
+        { key: 'participant', label: 'Participant trophies', need: tr.participantGuess ?? tr.compete, sure: tr.sure.participant, fixed: true, hint: `max: the ${tr.compete} solo/group people minus the smallest possible podium` },
         { key: 'extra', label: 'Extra activity trophies', need: tr.extraAll, sure: tr.extraAll, fixed: true, hint: `everybody who does the extra activity (${tr.extraOnly} only that, the others also solo/group): their own trophy on top` },
         { key: 'volunteers', label: 'Volunteer gifts', need: compVolunteers().length, fixed: true, hint: 'registered volunteers' },
         { key: 'judges', label: 'Judge gifts', need: num('judges_need', compListCount('judges') || 3), fixed: false },
@@ -706,10 +719,11 @@ function compShoppingHtml(tr) {
     const totalLeft = rows.reduce((t, r) => t + Math.max(0, r.need - num(r.key + '_bought', 0)), 0);
     return `<details style="border:1px solid var(--border-soft, #eceef4); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
         <summary style="cursor:pointer; font-weight:700; font-size:0.9em;">🛒 Shopping list: trophies and gifts <span style="font-weight:600; color:${totalLeft ? 'var(--danger, #dc2626)' : 'var(--success, #16a34a)'};">${totalLeft ? totalLeft + ' still to buy' : 'everything bought ✓'}</span></summary>
+        <div style="font-size:0.88em; margin-top:8px;">New beginners not registered yet: <input type="number" min="0" value="${compNewBeginners()}" onchange="compShopSet('new_beginners', this.value)" ${compBusy ? 'disabled' : ''} style="width:64px; padding:4px 6px; border-radius:6px; border:1px solid var(--border, #d7dbe6);"> <span style="color:var(--ink-faint); font-size:0.85em;">(each one gets a medium trophy, so they are added to the medium count below)</span></div>
         <table style="width:100%; border-collapse:collapse; font-size:0.88em; margin-top:8px;">
-            <thead><tr style="text-align:left; color:var(--ink-faint); font-size:0.82em;"><th style="padding:4px 8px;">What</th><th style="padding:4px 8px; text-align:center;">Needed (guess)</th><th style="padding:4px 8px; text-align:center;" title="You will surely need at least this many, whoever wins: buy these now, the rest after the results">Sure (buy now)</th><th style="padding:4px 8px; text-align:center;">Bought</th><th style="padding:4px 8px; text-align:center;">Still to buy</th></tr></thead>
+            <thead><tr style="text-align:left; color:var(--ink-faint); font-size:0.82em;"><th style="padding:4px 8px;">What</th><th style="padding:4px 8px; text-align:center;">Needed (max)</th><th style="padding:4px 8px; text-align:center;" title="The least you will need, whoever wins">Sure (buy now)</th><th style="padding:4px 8px; text-align:center;">Bought</th><th style="padding:4px 8px; text-align:center;">Still to buy</th></tr></thead>
             <tbody>${body}</tbody></table>
-        <div style="color:var(--ink-faint); font-size:0.78em; margin-top:6px;">Type how many you have bought. Judge and sponsor numbers you set yourself. Trophies: "Needed" is a guess from your teams. "Sure" is what you will need whoever wins (every place holds at least your smallest team, and at most that many people can win): buy those now, the rest after the results (Control → Certificates).</div>
+        <div style="color:var(--ink-faint); font-size:0.78em; margin-top:6px;">Type how many you have bought. Judge and sponsor numbers you set yourself. Trophies: "Needed (max)" is the most you can ever need, with no ties: every place can go to your biggest team, so buy this much and nothing will be short. "Sure" is the least you will need whoever wins.</div>
     </details>`;
 }
 async function compShopSet(key, value) {
@@ -855,7 +869,7 @@ function compBudgetCalc(tr) {
     const fee = Number((compEvent || {}).fee) || 0;
     const costRows = [
         { k: 'pt1', label: 'Largest trophies (1st)', qty: tr.tiers[0], unit: P('pt1') },
-        { k: 'pt2', label: 'Medium trophies (2nd)', qty: tr.tiers[1], unit: P('pt2') },
+        { k: 'pt2', label: 'Medium trophies (2nd + beginners)', qty: tr.tiers[1], unit: P('pt2') },
         { k: 'pt3', label: 'Small trophies (3rd)', qty: tr.tiers[2], unit: P('pt3') },
         { k: 'ppart', label: 'Participant trophies', qty: tr.participantGuess ?? tr.people, unit: P('ppart') },
         { k: 'pextra', label: 'Extra activity trophies', qty: tr.extraAll || 0, unit: P('pextra') },

@@ -48,7 +48,7 @@ body{ margin:0; background:#e9e6dc; font-family:Inter,system-ui,-apple-system,"S
 .line{ font-weight:700; font-size:calc(var(--u) * .56); color:var(--c2); margin-top:calc(var(--u) * .12); letter-spacing:.04em; min-height:calc(var(--u) * .7); white-space:nowrap; }
 .collab{ display:flex; align-items:center; justify-content:center; gap:calc(var(--u) * .4); margin-top:calc(var(--u) * .3); white-space:nowrap; }
 .collab span{ font-size:calc(var(--u) * .34); letter-spacing:.14em; text-transform:uppercase; color:#f1f3ff; font-weight:800; }
-.collab img{ height:calc(var(--u) * 1.5); display:block; }
+.collab img{ height:calc(var(--u) * 2.1); display:block; }
 
 /* all three stickers are gold (like the 1st) */
 .first, .second, .third { --metal:linear-gradient(135deg,#fffbe3 0%,#ffe45c 30%,#ffc619 58%,#fff4a8 82%,#ffd24a 100%); --c2:#ffe45c; --c3:#ffc619; --line:rgba(255,228,92,.8); }
@@ -67,7 +67,7 @@ body{ margin:0; background:#e9e6dc; font-family:Inter,system-ui,-apple-system,"S
 <script>
 (function () {
     var p = new URLSearchParams(location.search);
-    var line = p.get('line') || 'Solo · Category B';
+    var line = p.get('line') || '';
     var defs = [
         { cls: 'first',  n: '1', suf: 'st', word: 'Place', w: 100, h: 55, cap: '1st place – largest trophy' },
         { cls: 'second', n: '2', suf: 'nd', word: 'Place', w: 85,  h: 47, cap: '2nd place – medium trophy' },
@@ -85,7 +85,7 @@ body{ margin:0; background:#e9e6dc; font-family:Inter,system-ui,-apple-system,"S
                 '<div class="rule"><i></i><b></b><i></i></div>' +
                 '<div class="name">Inter Academy Bhangra<br>Competition 2027</div>' +
                 '<div class="line">' + line.replace(/</g, '&lt;') + '</div>' +
-                '<div class="collab"><span>in collaboration with</span><img src="comp/partner.png" alt="Punjabi Cinema Italy &amp; G&amp;B Entertainment"></div>' +
+                '<div class="collab"><span>in collaboration with</span><img src="comp/gb-logo.png" alt="G&amp;B Entertainment"></div>' +
             '</div>' +
         '</div></div>';
     });

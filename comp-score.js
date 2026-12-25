@@ -161,17 +161,23 @@
             .forEach((x) => big.push({ person: soloPerson[x.slotId], place: pos(x), why: `Solo ${ord(pos(x))}` }));
         ['B', 'A'].forEach((cat) => {
             (results[cat].teams || []).filter((t) => !t.disqualified && pos(t) <= 3)
-                .forEach((t) => (groupMembers[t.teamId] || []).forEach((pid) => big.push({ person: pid, place: pos(t), why: `Group ${ord(pos(t))} (${t.name})` })));
+                .forEach((t) => (groupMembers[t.teamId] || []).forEach((pid) => big.push({ person: pid, place: pos(t), why: `Group ${ord(pos(t))} (${t.name})`, beginner: cat === 'B' })));   // beginner: the certificate says the place, but the trophy is the medium one for all
         });
+        // Beginner (category B) groups: EVERY member of every group gets the same trophy, a MEDIUM one, whatever the place
+        // (the place is still on the results screen and on the certificate). A disqualified team gets nothing here.
+        const beginner = [];
+        ((results.B || {}).teams || []).filter((t) => !t.disqualified)
+            .forEach((t) => (groupMembers[t.teamId] || []).forEach((pid) => beginner.push({ person: pid, teamId: t.teamId, why: `Beginner group (${t.name})` })));
         // Trophy sizes by place: 1st = largest, 2nd = medium, 3rd = small. Everybody who won nothing gets ONE
-        // participant trophy (also if he did solo + group). A winner gets no participant trophy.
-        const winners = new Set(big.map((x) => x.person));
+        // participant trophy (also if he did solo + group). A winner (or a beginner group member) gets no participant trophy.
+        const winners = new Set(big.map((x) => x.person).concat(beginner.map((x) => x.person)));
         // Extra activity: everybody who did it gets its OWN trophy, on top of anything else (also when they do solo/group).
         // Somebody who ONLY did the extra activity has that one trophy and no participant trophy.
         const extra = people.filter((p) => p.activity);
         const participant = people.filter((p) => !winners.has(p.id) && !(p.activity && !p.compete));
-        const tiers = { largest: big.filter((x) => x.place === 1).length, medium: big.filter((x) => x.place === 2).length, small: big.filter((x) => x.place === 3).length };
-        return { big, certs: big, small: participant, participant, extra, tiers, people: people.length, winners: winners.size };
+        const podiumTrophy = big.filter((x) => !x.beginner);   // beginner group places do not change the trophy size
+        const tiers = { largest: podiumTrophy.filter((x) => x.place === 1).length, medium: podiumTrophy.filter((x) => x.place === 2).length + beginner.length, small: podiumTrophy.filter((x) => x.place === 3).length };
+        return { big, beginner, certs: big, small: participant, participant, extra, tiers, people: people.length, winners: winners.size };
     }
 
     // How long the day lasts (minutes): welcome + every song + a changeover after each performance

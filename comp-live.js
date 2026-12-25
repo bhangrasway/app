@@ -671,7 +671,8 @@ const C = window.CompControl = {
     },
     demoReset() { if (confirm('Start the practice run again from the beginning?')) return act(() => demo.reset()); },
     certificates(kind) { makeCertificates(kind).catch((e) => { console.error(e); alert('Certificates failed: ' + (e.message || e)); }); },
-    trophyList() { makeTrophyListPdf(); }
+    trophyList() { makeTrophyListPdf(); },
+    publishCerts() { publishCertificatesToMembers().catch((e) => { console.error(e); alert('Publishing failed: ' + (e.message || e)); }); }
 };
 
 // The gap of Option 2 is 0 (= exactly like Option 1) until the coach picks another one here.
@@ -914,7 +915,7 @@ function trophyCheck(td) {
     ].filter((r) => r.used > 0 || r.bought);
     rows.forEach((r) => { r.left = r.bought === null ? null : r.bought - r.used; });
     // everybody who takes part has exactly one kind of trophy: a podium trophy (one per win) or a participant one
-    const got = new Set(td.big.map((b) => b.person).concat(td.participant.map((p) => p.id), td.extra.map((p) => p.id)));
+    const got = new Set(td.big.map((b) => b.person).concat(td.beginner.map((b) => b.person), td.participant.map((p) => p.id), td.extra.map((p) => p.id)));
     const missing = td.entries.filter((e) => (e.do_solo || e.do_group || e.do_activity) && !got.has(e.id)).map(entryName);
     const unscored = st.slots.filter((x) => (x.kind === 'solo' || x.kind === 'group') && x.status !== 'disqualified' && (() => { const sc = (st.scores || {})[x.id] || {}; return Object.keys(sc).length < 3; })()).length;
     return { rows, missing, unscored, people: td.people };
@@ -941,7 +942,7 @@ function trophyPanelHtml() {
     return `<div class="card" style="margin-bottom:14px;"><h3 style="margin-top:0;">Trophies to hand out</h3>
         <div style="display:flex; gap:22px; flex-wrap:wrap; margin-bottom:8px;">
             <div><div style="font-size:2.2em; font-weight:900; color:var(--gold);">${td.tiers.largest}</div><div class="faint" style="font-size:.82em; font-weight:700;">LARGEST (1st)</div></div>
-            <div><div style="font-size:2.2em; font-weight:900;">${td.tiers.medium}</div><div class="faint" style="font-size:.82em; font-weight:700;">MEDIUM (2nd)</div></div>
+            <div><div style="font-size:2.2em; font-weight:900;">${td.tiers.medium}</div><div class="faint" style="font-size:.82em; font-weight:700;">MEDIUM (2nd + every beginner group member)</div></div>
             <div><div style="font-size:2.2em; font-weight:900;">${td.tiers.small}</div><div class="faint" style="font-size:.82em; font-weight:700;">SMALL (3rd)</div></div>
             <div><div style="font-size:2.2em; font-weight:900;">${td.participant.length}</div><div class="faint" style="font-size:.82em; font-weight:700;">PARTICIPANT (everybody else)</div></div>
             <div><div style="font-size:2.2em; font-weight:900; color:#b69cff;">${td.extra.length}</div><div class="faint" style="font-size:.82em; font-weight:700;">EXTRA ACTIVITY (their own trophy)</div></div>
@@ -1004,6 +1005,11 @@ function controlCerts() {
         <p class="muted">One certificate per trophy: a winner gets one per win, everybody else one participation certificate (only once). Reveal the results first.</p>
         ${partnerLogoHtml()}
         ${sponsorLogosHtml()}
+        <div style="margin:10px 0 14px; padding:10px 12px; border-radius:12px; border:1px solid var(--line);">
+            <div style="font-weight:800;">Certificates in the member app</div>
+            <div class="faint" style="font-size:.85em; margin:4px 0 8px;">After the results are revealed: one PDF per student (all of their certificates), which they download and print at home. No printing cost. Press again after any change.${((st.event.settings || {}).certificates || {}).published_at ? ' <b>Published ' + esc(new Date(st.event.settings.certificates.published_at).toLocaleString('en-GB')) + '.</b>' : ''}</div>
+            <button class="btn primary" onclick="CompControl.publishCerts()">Publish the certificates to the members</button> <span id="certPubMsg" class="faint" style="font-size:.85em;"></span>
+        </div>
         <div class="grid" style="grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));">
             <button class="btn" onclick="CompControl.trophyList()" title="How the trophies work, plus every student with the score and the trophy">Trophy list (scores + who gets what)</button>
             <button class="btn primary" onclick="CompControl.certificates('dancers')">Solo / group (winners + participation)</button>
@@ -1050,7 +1056,8 @@ function makeTrophyListPdf() {
         const tRes = e.do_group && e.team_id ? ((r[e.category] || {}).teams || []).find((x) => x.teamId === e.team_id) : null;
         const soloTxt = !e.do_solo ? '' : (sRes && sRes.judges ? `${fmt(sRes.soloTotal)}/40` + (posOf(sRes) ? ` · ${ordinal(posOf(sRes))}` : '') : 'no score');
         const groupTxt = !e.do_group ? (!e.do_solo && e.do_activity ? 'Extra activity' : '') : (tRes ? `${teamName(e.team_id)} · ${tRes.complete || tRes.group ? fmt(tRes.group) + '/50' : 'no score'}` + (posOf(tRes) && tRes.group ? ` · ${ordinal(posOf(tRes))}` : '') : 'no team');
-        const wins = td.big.filter((b) => b.person === e.id).map((b) => ({ place: b.place, text: `${SIZE[b.place]} (${b.why.replace(/ \(.*\)$/, '')})` }));
+        const wins = td.big.filter((b) => b.person === e.id && !b.beginner).map((b) => ({ place: b.place, text: `${SIZE[b.place]} (${b.why.replace(/ \(.*\)$/, '')})` }));
+        if (td.beginner.some((b) => b.person === e.id)) wins.push({ place: 2, text: 'MEDIUM (beginner group)' });
         const trophies = wins.length ? wins.slice() : ((e.do_solo || e.do_group) ? [{ place: 0, text: 'PARTICIPANT' }] : []);
         if (e.do_activity) trophies.push({ place: 4, text: 'EXTRA ACTIVITY' });
         return { name: entryName(e), cat: e.do_group ? (e.category || '') : '', soloTxt, groupTxt, trophies };
@@ -1087,7 +1094,8 @@ function makeTrophyListPdf() {
     bar('KIVE KAMM KARDA HAI', NAVY);
     para('1.  Trophy de 3 size ne podium layi: 1st place = LARGEST, 2nd place = MEDIUM, 3rd place = SMALL.', 10.5, NAVY);
     para('2.  SOLO: sab solo dancers ikko competition ch (koi category nahi), top 3 dancers nu ik-ik trophy.', 10.5, NAVY);
-    para('3.  GROUP: har category ch top 3 teams. Jitan wali team da HAR member apni alag trophy lainda hai (team ch 8 hon taan 8 trophies).', 10.5, NAVY);
+    para('3.  GROUP, Category A: top 3 teams. Jitan wali team da HAR member apni alag trophy lainda hai (team ch 8 hon taan 8 trophies).', 10.5, NAVY);
+    para('3b. GROUP, Category B (Beginners): HAR beginner group da HAR member nu ikko jehi MEDIUM trophy, position bhaven kuj vi hove. Position certificate te results screen te likhi rehndi hai.', 10.5, NAVY);
     para('4.  Je koi solo vi jitte te group vi jitte, ohnu 2 trophies milde ne.', 10.5, NAVY);
     para('5.  Jo kuj nahi jitda, ohnu ik PARTICIPANT trophy. Solo + group karan wale nu vi sirf ik. Jitan wale nu participant vakhri nahi.', 10.5, NAVY);
     para('6.  Har jitan wale nu place da certificate vi milda hai. Tie hove taan dovein nu same place te same size di trophy.', 10.5, NAVY);
@@ -1137,13 +1145,15 @@ function makeTrophyListPdf() {
     const chip = (place, x, yy) => { doc.setFillColor(...SIZE_COLOR[place]); doc.circle(x, yy - 1.2, 1.7, 'F'); };
     const memberNames = (teamId) => td.entries.filter((e) => e.do_group && e.team_id === teamId).map(entryName).sort((p, q) => p.localeCompare(q));
     [['', true], ['B', false], ['A', false]].forEach(([cat, solo]) => {
+        const beg = !solo && cat === 'B';
         const list = solo
             ? ((r.solo || {}).solos || []).filter((x) => x.opt1 && posOf(x) <= 3)
-            : ((r[cat] || {}).teams || []).filter((x) => !x.disqualified && x.opt1 && posOf(x) <= 3);
+            : ((r[cat] || {}).teams || []).filter((x) => !x.disqualified && (beg || (x.opt1 && posOf(x) <= 3)));   // beginners: every group, all get the medium trophy
         bar((solo ? 'SOLO' : 'CATEGORY ' + cat + ' · GROUP') + (list.length ? '' : ' · nobody ranked yet'), solo ? NAVY : cat === 'B' ? [0, 150, 136] : [229, 57, 112]);
-        [3, 2, 1].forEach((place) => {
-            list.filter((x) => posOf(x) === place).forEach((x) => {
-                const size = SIZE[place];
+        (beg ? [0] : [3, 2, 1]).forEach((place) => {
+            list.filter((x) => beg || posOf(x) === place).forEach((x) => {
+                const tp = beg ? 2 : place;   // trophy size: beginners always MEDIUM
+                const size = SIZE[tp];
                 if (solo) {
                     need(ROW_H + 1);
                     doc.setFillColor(...tint(SIZE_COLOR[place], 0.9)); doc.roundedRect(M, y - 4.2, W - 2 * M, ROW_H, 1.5, 1.5, 'F');
@@ -1160,9 +1170,9 @@ function makeTrophyListPdf() {
                     const lines = doc.splitTextToSize(names.join(', '), W - 2 * M - 30);
                     const h = ROW_H + 1 + lines.length * 4.4 + 1.5;
                     need(h);
-                    doc.setFillColor(...tint(SIZE_COLOR[place], 0.9)); doc.roundedRect(M, y - 4.2, W - 2 * M, h - 1, 1.5, 1.5, 'F');
-                    chip(place, M + 4, y);
-                    doc.setTextColor(...NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.text(placeWord(place), M + 8, y);
+                    doc.setFillColor(...tint(SIZE_COLOR[tp], 0.9)); doc.roundedRect(M, y - 4.2, W - 2 * M, h - 1, 1.5, 1.5, 'F');
+                    chip(tp, M + 4, y);
+                    doc.setTextColor(...NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.text(beg ? (posOf(x) && x.group ? ordinal(posOf(x)) : '') : placeWord(place), M + 8, y);
                     fit(x.name, 70, 10.5, true); doc.text(x.name, M + 22, y);
                     doc.setTextColor(60, 66, 100); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(fmt(x.group) + '/50', M + 130, y);
                     doc.setFont('helvetica', 'bold'); doc.setTextColor(...NAVY); doc.text(names.length + ' x ' + size + ' trophy', RIGHT - 2, y, { align: 'right' });
@@ -1378,6 +1388,67 @@ function certPage(doc, A, W, H, title, name, line1, line2, date, first, parent) 
     }
 }
 
+// The certificate pages of ONE person (so the big PDF and the member-portal PDFs say exactly the same).
+// A winner gets one per win (a beginner group place too: the place is written, the trophy is the same for all), everybody else one participation page,
+// extra-activity-only people one page, volunteers (when withVolunteer) a thank-you page. wins = { entryId: [why, ...] } from the trophy data.
+function certPagesOf(e, wins, parentLine, withVolunteer) {
+    const out = [], name = entryName(e), parent = parentLine(e);
+    if (e.do_solo || e.do_group) {
+        const did = [e.do_solo && 'Da Solo', e.do_group && `Gruppo · ${teamName(e.team_id)}`].filter(Boolean).join(' + ');
+        const w = wins[e.id] || [];
+        if (w.length) w.forEach((why) => {
+            const m = why.match(/^(.*?)(?: \((.*)\))?$/);
+            const pn = (m[1].match(/(\d)/) || [])[1];
+            out.push({ title: `${m[1].startsWith('Solo') ? 'Da Solo' : 'Gruppo'} ${pn}° Posto`, name, line1: m[1].startsWith('Solo') ? 'Da Solo' : `Gruppo · Squadra ${m[2]}`, line2: 'Congratulazioni, una grande vittoria!', parent });
+        });
+        else out.push({ title: 'Partecipazione', name, line1: did + (e.do_group && e.category ? ` · Categoria ${e.category}` : ''), line2: 'Grazie per la tua energia, la tua dedizione e il tuo spirito bhangra.', parent });
+    } else if (e.do_activity) {
+        out.push({ title: 'Partecipazione', name, line1: 'Attività extra', line2: 'Grazie per aver partecipato. Bravissimo/a!', parent });
+    }
+    if (withVolunteer && e.do_volunteer) {
+        const jobs = (e.volunteer_roles || []).map((r) => JOB_LABEL[r] || r).join(', ');
+        out.push({ title: 'Ringraziamento', name, line1: 'per aver reso possibile la ' + COMP_NAME, line2: jobs ? 'Volontario/a · ' + jobs : 'Volontario/a', parent: '' });
+    }
+    return out;
+}
+// Every student's own certificates as a PDF, uploaded to the public bucket under a random name; the member app gets the list
+// (comp_events.settings.certificates.files = { entryId: path }) and shows a download button. Needs the revealed results.
+async function publishCertificatesToMembers() {
+    const snap = (st.live || {}).revealed;
+    if (!snap) { alert('Reveal the results first, so the certificates match what everyone saw.'); return; }
+    if (DEMO || !supa) { alert('Practice mode: nothing is published.'); return; }
+    if (!window.jspdf) { alert('The PDF tool did not load. Reload the page and try again.'); return; }
+    const { jsPDF } = window.jspdf;
+    const td = trophyData();
+    const wins = {};
+    td.certs.forEach((b) => (wins[b.person] = wins[b.person] || []).push(b.why));
+    const parentLine = (e) => { const p = parentOf(e); if (!p) return ''; const n = String(entryName(e)); return (/kaur\s*$/i.test(n) ? 'figlia di ' : /singh\s*$/i.test(n) ? 'figlio di ' : 'figlio/a di ') + p; };
+    const people = td.entries.filter((e) => e.do_solo || e.do_group || e.do_activity || e.do_volunteer).map((e) => ({ e, pages: certPagesOf(e, wins, parentLine, true) })).filter((x) => x.pages.length);
+    if (!people.length) { alert('Nobody to make certificates for yet.'); return; }
+    if (!confirm(`Make ${people.length} certificate PDFs (one per student) and put them in the member app?\nStudents can then download and print them at home. You can publish again after any change.`)) return;
+    const msg = document.getElementById('certPubMsg'), say = (t) => { if (msg) msg.textContent = t; };
+    const date = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+    const A = await certAssets();
+    const old = ((st.event.settings || {}).certificates || {}).files || {};
+    const files = {};
+    let n = 0;
+    for (const { e, pages } of people) {
+        say(`Making ${++n} of ${people.length}…`);
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        A.fonts = await certFonts(doc);
+        pages.forEach((p, i) => certPage(doc, A, 297, 210, p.title, p.name, p.line1, p.line2, date, i === 0, p.parent));
+        const rand = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+        const path = `certs/${C.eventId}/${e.id}-${rand}.pdf`;
+        const up = await supa.storage.from('comp-songs').upload(path, doc.output('blob'), { contentType: 'application/pdf' });
+        if (up.error) { say('Stopped: ' + up.error.message); alert('Upload failed: ' + up.error.message); return; }
+        files[e.id] = path;
+    }
+    await C.setSettings({ certificates: { published_at: new Date().toISOString(), files } });
+    const gone = Object.values(old).filter((x) => x);
+    if (gone.length) supa.storage.from('comp-songs').remove(gone).catch(() => {});   // the previous version
+    say(`Done: ${people.length} certificates are in the member app.`);
+}
+
 async function makeCertificates(kind) {
     const snap = (st.live || {}).revealed;
     if (kind === 'dancers' && !snap) { alert('Reveal the results first, so the certificates match what everyone saw.'); return; }
@@ -1392,24 +1463,14 @@ async function makeCertificates(kind) {
     // 'figlia di Harjit Kaur' / 'figlio di Paramjit Singh' (Kaur = she, Singh = he; otherwise 'figlio/a')
     const parentLine = (e) => { const p = parentOf(e); if (!p) return ''; const n = String(entryName(e)); return (/kaur\s*$/i.test(n) ? 'figlia di ' : /singh\s*$/i.test(n) ? 'figlio di ' : 'figlio/a di ') + p; };
     const page = (title, name, line1, line2, parent) => { certPage(doc, A, W, H, title, name, line1, line2, date, first, parent); first = false; };
-    if (kind === 'dancers') {
+    if (kind === 'dancers' || kind === 'kids') {
         const td = trophyData();
         const wins = {};
         td.certs.forEach((b) => (wins[b.person] = wins[b.person] || []).push(b.why));
-        td.entries.filter((e) => e.do_solo || e.do_group).sort((a, b) => entryName(a).localeCompare(entryName(b))).forEach((e) => {
-            const did = [e.do_solo && 'Da Solo', e.do_group && `Gruppo · ${teamName(e.team_id)}`].filter(Boolean).join(' + ');
-            const w = wins[e.id] || [];
-            if (w.length) w.forEach((why) => {
-                const m = why.match(/^(.*?)(?: \((.*)\))?$/);
-                const pn = (m[1].match(/(\d)/) || [])[1];
-                page(`${m[1].startsWith('Solo') ? 'Da Solo' : 'Gruppo'} ${pn}° Posto`, entryName(e), m[1].startsWith('Solo') ? 'Da Solo' : `Gruppo · Squadra ${m[2]}`, 'Congratulazioni, una grande vittoria!', parentLine(e));
-            });
-            else page('Partecipazione', entryName(e), did + (e.do_group && e.category ? ` · Categoria ${e.category}` : ''), 'Grazie per la tua energia, la tua dedizione e il tuo spirito bhangra.', parentLine(e));
-        });
-    } else if (kind === 'kids') {
-        // only people who do the extra activity and nothing else (the rest already get a certificate above)
-        (st.entries || []).filter((e) => !e.withdrawn && e.do_activity && !e.do_solo && !e.do_group).sort((a, b) => entryName(a).localeCompare(entryName(b)))
-            .forEach((e) => page('Partecipazione', entryName(e), 'Attività extra', 'Grazie per aver partecipato. Bravissimo/a!', parentLine(e)));
+        // dancers: everybody with solo or group; kids: only the people who do the extra activity and nothing else
+        td.entries.filter((e) => kind === 'dancers' ? (e.do_solo || e.do_group) : (e.do_activity && !e.do_solo && !e.do_group))
+            .sort((a, b) => entryName(a).localeCompare(entryName(b)))
+            .forEach((e) => certPagesOf(e, wins, parentLine, false).forEach((p) => page(p.title, p.name, p.line1, p.line2, p.parent)));
     } else if (kind === 'guests') {
         const lines = giftList('comp_guests');
         if (!lines.length) { alert('Type the guest performers first (one per line), in the box below the buttons.'); return; }
