@@ -903,15 +903,13 @@ function trophyCheck(td) {
     const bought = (k) => (sh[k + '_bought'] !== undefined && sh[k + '_bought'] !== null && sh[k + '_bought'] !== '' ? Number(sh[k + '_bought']) : null);
     const g = giftCounts();
     const rows = [
-        { label: 'Largest trophies (1st)', used: td.tiers.largest, bought: bought('tier1') },
-        { label: 'Medium trophies (2nd)', used: td.tiers.medium, bought: bought('tier2') },
-        { label: 'Small trophies (3rd)', used: td.tiers.small, bought: bought('tier3') },
-        { label: 'Participant trophies', used: td.participant.length, bought: bought('participant') },
-        { label: 'Extra activity trophies', used: td.extra.length, bought: bought('extra') },
-        { label: 'Volunteer gifts', used: g.v, bought: bought('volunteers') },
-        { label: 'Judge gifts', used: g.j, bought: bought('judges') },
-        { label: 'Sponsor gifts', used: g.s, bought: bought('sponsors') },
-        { label: 'Guest performer gifts', used: g.g, bought: bought('guests') }
+        { label: 'Largest trophies (1st)', key: 'tier1', used: td.tiers.largest, bought: bought('tier1') },
+        { label: 'Medium trophies (2nd)', key: 'tier2', used: td.tiers.medium, bought: bought('tier2') },
+        { label: 'Small trophies (3rd)', key: 'tier3', used: td.tiers.small, bought: bought('tier3') },
+        { label: 'Wooden shields (participants + extra activity only + volunteers)', key: 'wood', used: td.participant.length + td.extra.length + g.v, bought: bought('wood') },
+        { label: 'Judge gifts', key: 'judges', used: g.j, bought: bought('judges') },
+        { label: 'Sponsor gifts', key: 'sponsors', used: g.s, bought: bought('sponsors') },
+        { label: 'Guest performer gifts', key: 'guests', used: g.g, bought: bought('guests') }
     ].filter((r) => r.used > 0 || r.bought);
     rows.forEach((r) => { r.left = r.bought === null ? null : r.bought - r.used; });
     // everybody who takes part has exactly one kind of trophy: a podium trophy (one per win) or a participant one
@@ -919,6 +917,23 @@ function trophyCheck(td) {
     const missing = td.entries.filter((e) => (e.do_solo || e.do_group || e.do_activity) && !got.has(e.id)).map(entryName);
     const unscored = st.slots.filter((x) => (x.kind === 'solo' || x.kind === 'group') && x.status !== 'disqualified' && (() => { const sc = (st.scores || {})[x.id] || {}; return Object.keys(sc).length < 3; })()).length;
     return { rows, missing, unscored, people: td.people };
+}
+// What to do with the trophies that are left over: who could get one (names from this event) and ideas.
+function leftoverHtml(c, td) {
+    const spare = c.rows.filter((r) => r.left !== null && r.left > 0);
+    if (!spare.length) return '';
+    const alsoDanced = td.entries.filter((e) => !e.withdrawn && e.do_volunteer && (e.do_solo || e.do_group || e.do_activity)).map(entryName);
+    const dqTeams = new Set((st.slots || []).filter((x) => x.kind === 'group' && x.status === 'disqualified').map((x) => x.team_id));
+    const dqSolo = new Set((st.slots || []).filter((x) => x.kind === 'solo' && x.status === 'disqualified').map((x) => x.entry_id));
+    const dq = td.entries.filter((e) => (e.do_group && dqTeams.has(e.team_id)) || dqSolo.has(e.id)).map(entryName);
+    const chips = (a) => a.map((n) => `<span class="badge" style="margin:2px;">${esc(n)}</span>`).join('');
+    const block = (r) => {
+        const big = r.key === 'tier1' || r.key === 'tier2' || r.key === 'tier3';
+        const ideas = big ? 'a special award that is not scored, for example Audience Favourite, Best Costume, Best Expression, Youngest Dancer' : r.key === 'wood' ? 'the MC / host, the sound and light person, the photographer or videographer, theatre staff, parents or teachers who helped, a guest performer' : 'somebody who helped and has no gift yet';
+        const names = big ? alsoDanced : alsoDanced.concat(dq);
+        return `<div style="margin-top:6px;"><b>${r.left} left over:</b> ${esc(r.label)}<div class="faint" style="font-size:.86em;">Could go to: ${ideas}.</div>${names.length ? `<div class="faint" style="font-size:.8em; margin-top:2px;">${big ? 'Worked as volunteers and also danced' : 'Worked as volunteers and also danced, or were disqualified (a kind gesture)'}:</div><div style="font-size:.88em;">${chips(Array.from(new Set(names)))}</div>` : ''}</div>`;
+    };
+    return `<div style="margin-top:10px; padding:8px 10px; border-radius:10px; background:var(--saffron-soft); font-size:.9em;"><b>🎁 Left over: who could get them?</b>${spare.map(block).join('')}</div>`;
 }
 function trophyCheckHtml(td) {
     const c = trophyCheck(td);
@@ -932,7 +947,7 @@ function trophyCheckHtml(td) {
     }).join('');
     return `<div style="margin:10px 0; padding:10px 12px; border-radius:12px; border:1px solid var(--line);">
         <div style="font-weight:800; margin-bottom:6px;">Trophy check: used and bought</div>
-        <table style="width:100%; border-collapse:collapse; font-size:.9em;"><thead><tr class="faint" style="text-align:left; font-size:.8em;"><th style="padding:3px 10px;">What</th><th style="padding:3px 10px; text-align:center;">Used</th><th style="padding:3px 10px; text-align:center;">Bought</th><th style="padding:3px 10px;"></th></tr></thead><tbody>${body}</tbody></table>
+        <table style="width:100%; border-collapse:collapse; font-size:.9em;"><thead><tr class="faint" style="text-align:left; font-size:.8em;"><th style="padding:3px 10px;">What</th><th style="padding:3px 10px; text-align:center;">Used</th><th style="padding:3px 10px; text-align:center;">Bought</th><th style="padding:3px 10px;"></th></tr></thead><tbody>${body}</tbody></table>${leftoverHtml(c, td)}
         <div style="margin-top:8px; font-size:.9em;">${c.missing.length ? `<b style="color:#ff8a87;">Without a trophy: ${c.missing.map(esc).join(', ')}</b>` : `<b style="color:var(--green, #4ade80);">Nobody is left without a trophy ✓</b> (all ${c.people} people have one)`}${c.unscored ? ` <span class="faint">· ${c.unscored} performance${c.unscored === 1 ? '' : 's'} not fully scored yet, so the numbers can still change.</span>` : ''}</div>
     </div>`;
 }
@@ -945,7 +960,7 @@ function trophyPanelHtml() {
             <div><div style="font-size:2.2em; font-weight:900;">${td.tiers.medium}</div><div class="faint" style="font-size:.82em; font-weight:700;">MEDIUM (2nd + every beginner group member)</div></div>
             <div><div style="font-size:2.2em; font-weight:900;">${td.tiers.small}</div><div class="faint" style="font-size:.82em; font-weight:700;">SMALL (3rd)</div></div>
             <div><div style="font-size:2.2em; font-weight:900;">${td.participant.length}</div><div class="faint" style="font-size:.82em; font-weight:700;">PARTICIPANT (everybody else)</div></div>
-            <div><div style="font-size:2.2em; font-weight:900; color:#b69cff;">${td.extra.length}</div><div class="faint" style="font-size:.82em; font-weight:700;">EXTRA ACTIVITY (their own trophy)</div></div>
+            <div><div style="font-size:2.2em; font-weight:900; color:#b69cff;">${td.extra.length}</div><div class="faint" style="font-size:.82em; font-weight:700;">EXTRA ACTIVITY ONLY (wooden shield)</div></div>
             <div><div style="font-size:2.2em; font-weight:900;">${td.people}</div><div class="faint" style="font-size:.82em; font-weight:700;">PEOPLE TAKING PART</div></div></div>
         ${trophyCheckHtml(td)}
         <p class="muted" style="font-size:.85em; margin:0 0 8px;">Podium: 1st place = largest, 2nd = medium, 3rd = small. Every solo winner and every member of a podium team gets his own trophy, so someone who wins both solo and group gets two. Everybody who won nothing gets one participant trophy.</p>
@@ -970,7 +985,7 @@ function giftText(key) {
 function giftList(key) { return giftText(key).split('\n').map((x) => x.trim()).filter(Boolean); }
 function giftCounts() {
     const vol = giftList('comp_volunteers'), jud = giftList('comp_judges'), spo = giftList('comp_sponsors'), gue = giftList('comp_guests');
-    const v = vol.length || (st.entries || []).filter((e) => !e.withdrawn && e.do_volunteer).length;
+    const v = vol.length || (st.entries || []).filter((e) => !e.withdrawn && e.do_volunteer && !e.do_solo && !e.do_group && !e.do_activity).length;   // a volunteer who also dances / does the extra activity already has a trophy
     return { v, j: jud.length || 3, s: spo.length, g: gue.length };
 }
 function giftSummaryHtml() {
@@ -1261,9 +1276,9 @@ async function certAssets() {
     };
     const dims = (d) => new Promise((res) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => res({ w: 1, h: 1 }); im.src = d; });
     // the logo is cut to its circle and put on the ivory page colour (the icon has black corners, and a transparent PNG can show a black box in the PDF)
-    const flatten = (d, w, h) => new Promise((res) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fdfbf5'; x.fillRect(0, 0, w, h); x.save(); x.beginPath(); x.arc(w / 2, h / 2, w * 0.482, 0, Math.PI * 2); x.clip(); x.drawImage(im, 0, 0, w, h); x.restore(); res(c.toDataURL('image/jpeg', 0.95)); }; im.onerror = () => res(d); im.src = d; });
+    const flatten = (d, w, h) => new Promise((res) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fdfbf5'; x.fillRect(0, 0, w, h); x.save(); x.beginPath(); x.arc(w / 2, h / 2, w * 0.5, 0, Math.PI * 2); x.clip(); x.drawImage(im, 0, 0, w, h); x.restore(); res(c.toDataURL('image/jpeg', 0.95)); }; im.onerror = () => res(d); im.src = d; });
     let logo = null;
-    try { logo = await flatten(await toData('icons/icon-512.png'), 512, 512); } catch (e) { console.warn('logo not loaded', e); }
+    try { logo = await flatten(await toData('logo-comp.png'), 530, 530); } catch (e) { console.warn('logo not loaded', e); }
     const sponsors = [];
     for (const l of sponsorLogoList()) {
         try {
@@ -1320,7 +1335,7 @@ function certPage(doc, A, W, H, title, name, line1, line2, date, first, parent) 
     // big logo in front, over the top of the frame
     doc.setFillColor(...BG); doc.circle(cx, 33, 23.2, 'F');   // a little clear space around the logo, no ring
     if (A.logo) {   // clipped to its circle, so the square corners do not cover the frame
-        doc.saveGraphicsState(); doc.circle(cx, 33, 21, null); doc.clip(); doc.discardPath();
+        doc.saveGraphicsState(); doc.circle(cx, 33, 21.4, null); doc.clip(); doc.discardPath();
         doc.addImage(A.logo, imgFormat(A.logo), cx - 21.4, 11.6, 42.8, 42.8);
         doc.restoreGraphicsState();
     }
@@ -2050,7 +2065,7 @@ function renderProjector() {
         paint(JSON.stringify(['soon', partnerLogoSrc(pl)]), `<style>@keyframes soonGlow { 0%, 100% { opacity:.82; text-shadow:0 0 1vh rgba(255,153,51,.25); } 50% { opacity:1; text-shadow:0 0 3.4vh rgba(255,153,51,.7); } }</style>
         <div class="proj" style="justify-content:space-between; padding:5vh 4vw 4.5vh;">
             <div style="display:flex; flex-direction:column; align-items:center;">
-                <div style="position:relative; width:20vh; height:20vh; border-radius:50%; overflow:hidden;"><img src="logo.png" alt="" style="width:100%; height:100%; display:block;">
+                <div style="position:relative; width:20vh; height:20vh; border-radius:50%; overflow:hidden;"><img src="logo-comp.png" alt="" style="width:100%; height:100%; display:block;">
                     <div style="position:absolute; inset:0; -webkit-mask:url(logo-shine-mask.png) center / 100% 100% no-repeat; mask:url(logo-shine-mask.png) center / 100% 100% no-repeat; background:linear-gradient(105deg, transparent 41%, rgba(255,255,255,.6) 46%, #fff 50%, rgba(255,255,255,.6) 54%, transparent 59%) 92% 0 / 300% 100% no-repeat; animation:brandSweep 4s ease-in-out infinite .5s;"></div></div>
                 <div style="font-weight:900; font-size:7vh; letter-spacing:1.3vh; margin:2.2vh 0 0 1.3vh; text-transform:uppercase; line-height:1.05;
                     background:linear-gradient(105deg, transparent 41%, rgba(255,255,255,.55) 46%, #fff 50%, rgba(255,255,255,.55) 54%, transparent 59%) 92% 0 / 300% 100% no-repeat, linear-gradient(180deg, #fff3b8 0%, #f6cf3e 34%, #d99a12 62%, #f9dd6a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent;
@@ -2072,7 +2087,7 @@ function renderProjector() {
         return;
     }
     if (!cur) {
-        paint(key, `${title}<div class="proj"><img src="logo.png" alt="" style="height:22vh; border-radius:3vh; margin-bottom:4vh;"><div class="proj-name" style="font-size:9vh;">${live.phase === 'results' ? 'Results coming soon' : 'Welcome!'}</div><div class="proj-team">${live.phase === 'results' ? 'The judges are counting the scores' : 'The competition starts soon'}</div></div>`);
+        paint(key, `${title}<div class="proj"><img src="logo-comp.png" alt="" style="height:22vh; margin-bottom:4vh;"><div class="proj-name" style="font-size:9vh;">${live.phase === 'results' ? 'Results coming soon' : 'Welcome!'}</div><div class="proj-team">${live.phase === 'results' ? 'The judges are counting the scores' : 'The competition starts soon'}</div></div>`);
         return;
     }
     const label = live.phase === 'changeover' ? 'GET READY' : live.phase === 'finished' ? 'FINISHED' : live.phase === 'break' ? '' : 'ON STAGE';

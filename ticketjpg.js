@@ -4,7 +4,7 @@ window.drawTicketJpg = function (opts) {
     var code = opts.code, qrData = opts.qr, seatList = opts.seats || [];
     return new Promise(function (resolve) {
     var load = function (src) { return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; }); };
-    Promise.all([load('logo.png'), load('comp/partner.png')]).then(function (imgs) {
+    Promise.all([load('logo-comp.png'), load('comp/partner.png')]).then(function (imgs) {
         var NAVY = '#141a3a', SOFT = '#6e7496', GOLD = '#c9971c', DGOLD = '#8c640a', W = 760;
         // dark gold for text on the light card
         var goldGrad = function (y0, y1) { var gg = x.createLinearGradient(0, y0, 0, y1); gg.addColorStop(0, '#d9a41a'); gg.addColorStop(.5, '#b8860b'); gg.addColorStop(1, '#8c640a'); return gg; };
@@ -27,7 +27,7 @@ window.drawTicketJpg = function (opts) {
         var rr = function (px, py, w, h, r) { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); };
         x.textBaseline = 'alphabetic';
         y = 96;
-        if (imgs[0]) { x.save(); x.beginPath(); x.arc(cx, y + 76, 76, 0, Math.PI * 2); x.clip(); x.drawImage(imgs[0], cx - 76, y, 152, 152); x.restore(); }
+        if (imgs[0]) { x.drawImage(imgs[0], cx - 78.5, y - 2.5, 157, 157); }
         y += 152 + 52;
         font('900', 32); var g = goldGrad(y - 30, y + 6);
         spaced('BHANGRA SWAY', y, 10, g);

@@ -141,6 +141,8 @@ function compParticipants() { return compActiveEntries().filter((x) => x.do_solo
 function compSolos() { return compActiveEntries().filter((x) => x.do_solo); }
 function compGroupers() { return compActiveEntries().filter((x) => x.do_group); }
 function compActivities() { return compActiveEntries().filter((x) => x.do_activity); }
+// Volunteers who do nothing else (no solo, group or extra): they get the thank-you shield. A volunteer who also dances or does the extra activity has a trophy already.
+function compHelpersOnly() { return compActiveEntries().filter((x) => x.do_volunteer && !x.do_solo && !x.do_group && !x.do_activity); }
 function compIsActivityOnly(x) { return x.do_activity && !x.do_solo && !x.do_group; }
 
 // How many trophies to buy: one per person, winners get a big one.
@@ -697,9 +699,7 @@ function compShoppingHtml(tr) {
         { key: 'tier1', label: 'Largest trophies (1st place)', need: tr.tiers[0], sure: tr.sure.tiers[0], fixed: true, hint: 'max: 1 solo winner + the biggest A team' },
         { key: 'tier2', label: 'Medium trophies (2nd place + every beginner)', need: tr.tiers[1], sure: tr.sure.tiers[1], fixed: true, hint: `every beginner-group member: ${(tr.teamsInfo.B || []).reduce((p, q) => p + q, 0)} registered + ${compNewBeginners()} new, plus 1 solo winner and the biggest A team` },
         { key: 'tier3', label: 'Small trophies (3rd place)', need: tr.tiers[2], sure: tr.sure.tiers[2], fixed: true, hint: 'max: 1 solo winner + the biggest A team' },
-        { key: 'participant', label: 'Participant trophies', need: tr.participantGuess ?? tr.compete, sure: tr.sure.participant, fixed: true, hint: `max: the ${tr.compete} solo/group people minus the smallest possible podium` },
-        { key: 'extra', label: 'Extra activity trophies', need: tr.extraAll, sure: tr.extraAll, fixed: true, hint: `everybody who does the extra activity (${tr.extraOnly} only that, the others also solo/group): their own trophy on top` },
-        { key: 'volunteers', label: 'Volunteer gifts', need: compVolunteers().length, fixed: true, hint: 'registered volunteers' },
+        { key: 'wood', label: 'Wooden shields (participants + extra activity + volunteers)', need: (tr.participantGuess ?? tr.compete) + tr.extraOnly + compHelpersOnly().length, sure: tr.sure.participant + tr.extraOnly + compHelpersOnly().length, fixed: true, hint: `participants max ${tr.participantGuess ?? tr.compete} + only-extra-activity ${tr.extraOnly} + volunteers who do nothing else ${compHelpersOnly().length}: whoever dances solo/group gets no extra shield for the extra activity or volunteering` },
         { key: 'judges', label: 'Judge gifts', need: num('judges_need', compListCount('judges') || 3), fixed: false },
         { key: 'sponsors', label: 'Sponsor gifts', need: num('sponsors_need', compListCount('sponsors')), fixed: false },
         { key: 'guests', label: 'Guest performer gifts', need: num('guests_need', compListCount('guests')), fixed: false }
@@ -714,7 +714,7 @@ function compShoppingHtml(tr) {
             <td style="${cell} text-align:center;">${r.fixed ? `<b>${r.need}</b>` : input(r.key + '_need', r.need)}</td>
             <td style="${cell} text-align:center; color:var(--success, #16a34a); font-weight:700;">${r.sure !== undefined ? r.sure : ''}</td>
             <td style="${cell} text-align:center;">${input(r.key + '_bought', bought)}</td>
-            <td style="${cell} text-align:center; font-weight:800; color:${left === 0 ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)'};">${left === 0 ? '✓ done' : left}</td></tr>`;
+            <td style="${cell} text-align:center; font-weight:800; color:${left === 0 ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)'};">${left === 0 ? (bought > r.need ? `✓ ${bought - r.need} spare` : '✓ done') : left}</td></tr>`;
     }).join('');
     const totalLeft = rows.reduce((t, r) => t + Math.max(0, r.need - num(r.key + '_bought', 0)), 0);
     return `<details style="border:1px solid var(--border-soft, #eceef4); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
@@ -864,7 +864,7 @@ function compBudgetCalc(tr) {
     const sh = compShopping();
     const need = (k, d) => (sh[k + '_need'] !== undefined && sh[k + '_need'] !== null && sh[k + '_need'] !== '' && Number.isFinite(Number(sh[k + '_need'])) ? Number(sh[k + '_need']) : d);
     const judges = need('judges', compListCount('judges') || 3), sponsors = need('sponsors', compListCount('sponsors')), guests = need('guests', compListCount('guests'));
-    const vols = compVolunteers().length;
+    const vols = compHelpersOnly().length;
     const payers = compActiveEntries().filter((x) => compNeedsFee(x, compStudent(x.student_id))).length;
     const fee = Number((compEvent || {}).fee) || 0;
     const costRows = [
@@ -872,7 +872,7 @@ function compBudgetCalc(tr) {
         { k: 'pt2', label: 'Medium trophies (2nd + beginners)', qty: tr.tiers[1], unit: P('pt2') },
         { k: 'pt3', label: 'Small trophies (3rd)', qty: tr.tiers[2], unit: P('pt3') },
         { k: 'ppart', label: 'Participant trophies', qty: tr.participantGuess ?? tr.people, unit: P('ppart') },
-        { k: 'pextra', label: 'Extra activity trophies', qty: tr.extraAll || 0, unit: P('pextra') },
+        { k: 'pextra', label: 'Extra activity trophies', qty: tr.extraOnly || 0, unit: P('pextra') },
         { k: 'pgift', label: 'Thank-you gifts (volunteers, sponsors, guests)', qty: vols + sponsors + guests, unit: P('pgift') },
         { k: 'pjudge', label: 'Judges (fee + gift, each)', qty: judges, unit: P('pjudge') },
         { k: 'pcam', label: 'Cameraman / video', qty: 1, unit: P('pcam'), single: true },

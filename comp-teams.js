@@ -351,7 +351,7 @@ async function compBoardExportPdf() {
         im.onerror = () => res(null);
         im.src = src;
     });
-    const [logo, partner, picStage, picPlatea, picGalleria] = await Promise.all([loadImg('logo.png', true), loadImg('comp/partner.png', false),
+    const [logo, partner, picStage, picPlatea, picGalleria] = await Promise.all([loadImg('logo-comp.png', false), loadImg('comp/partner.png', false),
         loadImg('comp/teatro-palco.jpg', false, true), loadImg('comp/teatro-platea.jpg', false, true), loadImg('comp/teatro-galleria.jpg', false, true)]);
 
     const frame = () => {
@@ -368,7 +368,7 @@ async function compBoardExportPdf() {
     frame();
     // ---- header, like the ticket ----
     y = 16;
-    if (logo) { try { doc.addImage(logo.data, 'PNG', W / 2 - 11, y, 22, 22); } catch (e) { /* skip */ } }
+    if (logo) { try { doc.addImage(logo.data, 'PNG', W / 2 - 11.4, y - 0.4, 22.8, 22.8); } catch (e) { /* skip */ } }
     y += 22 + 9;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...DGOLD); spaced('BHANGRA SWAY', W / 2, y, 2.6);
     y += 5; doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(W / 2 - 40, y, W / 2 - 6, y); doc.line(W / 2 + 6, y, W / 2 + 40, y);

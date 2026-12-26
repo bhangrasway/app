@@ -171,9 +171,9 @@
         // Trophy sizes by place: 1st = largest, 2nd = medium, 3rd = small. Everybody who won nothing gets ONE
         // participant trophy (also if he did solo + group). A winner (or a beginner group member) gets no participant trophy.
         const winners = new Set(big.map((x) => x.person).concat(beginner.map((x) => x.person)));
-        // Extra activity: everybody who did it gets its OWN trophy, on top of anything else (also when they do solo/group).
-        // Somebody who ONLY did the extra activity has that one trophy and no participant trophy.
-        const extra = people.filter((p) => p.activity);
+        // Extra activity: only somebody who does ONLY the extra activity gets its trophy (the wooden shield). Whoever also dances solo/group
+        // already has a trophy for that and gets nothing more for the extra activity.
+        const extra = people.filter((p) => p.activity && !p.compete);
         const participant = people.filter((p) => !winners.has(p.id) && !(p.activity && !p.compete));
         const podiumTrophy = big.filter((x) => !x.beginner);   // beginner group places do not change the trophy size
         const tiers = { largest: podiumTrophy.filter((x) => x.place === 1).length, medium: podiumTrophy.filter((x) => x.place === 2).length + beginner.length, small: podiumTrophy.filter((x) => x.place === 3).length };
